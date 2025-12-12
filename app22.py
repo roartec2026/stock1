@@ -35,6 +35,14 @@ st.set_page_config(page_title="Data Processing Portal", layout="wide", initial_s
 if 'dark_mode' not in st.session_state:
     st.session_state.dark_mode = False
 
+# Initialize notification flags
+if 'show_use_notification' not in st.session_state:
+    st.session_state.show_use_notification = False
+if 'show_save_notification' not in st.session_state:
+    st.session_state.show_save_notification = False
+if 'use_token_value' not in st.session_state:
+    st.session_state.use_token_value = None
+
 # Government Theme CSS with Light/Dark Mode
 def load_css(theme):
     is_dark = (theme == "dark")
@@ -1358,13 +1366,72 @@ def load_css(theme):
     """
     st.markdown(css, unsafe_allow_html=True)
 
-# Light/Dark Mode Toggle
+# Light/Dark Mode Toggle - Preserve processing state during theme change
 with st.sidebar:
     st.markdown("## Theme")
+    
+    # Initialize processing flag if not exists
+    if 'is_processing' not in st.session_state:
+        st.session_state.is_processing = False
+    
     dark_mode = st.toggle("🌙 Dark Mode", value=st.session_state.dark_mode, key="dark_mode_toggle")
+    
+    # Track theme change - use minimal rerun that preserves state
     if dark_mode != st.session_state.dark_mode:
+        # Store current processing state and other important states
+        processing_state = st.session_state.get('is_processing', False)
+        current_token = st.session_state.get("ENC_TOKEN", "")
+        selected_ticker = st.session_state.get("selected_ticker", "")
+        date_selected = st.session_state.get("date_selected", None)
+        
+        # Update theme
         st.session_state.dark_mode = dark_mode
-        st.rerun()
+        
+        # Restore important states
+        if current_token:
+            st.session_state["ENC_TOKEN"] = current_token
+        if selected_ticker:
+            st.session_state["selected_ticker"] = selected_ticker
+        if date_selected:
+            st.session_state["date_selected"] = date_selected
+        st.session_state.is_processing = processing_state
+        
+        # Only rerun if not currently processing
+        if not processing_state:
+            st.rerun()
+        else:
+            # If processing, just update CSS via JavaScript without rerun
+            theme_js = f"""
+            <script>
+            (function() {{
+                const isDark = {str(dark_mode).lower()};
+                const bgColor = isDark ? '#1A1A1A' : '#F2F2F2';
+                const textColor = isDark ? '#FFFFFF' : '#1A1A1A';
+                const cardBg = isDark ? '#2A2A2A' : '#FFFFFF';
+                const inputBg = isDark ? '#3A3A3A' : '#FFFFFF';
+                const sidebarBg = isDark ? '#2A2A2A' : '#FFFFFF';
+                
+                // Inject dynamic theme CSS
+                let themeStyle = document.getElementById('dynamic-theme-style');
+                if (!themeStyle) {{
+                    themeStyle = document.createElement('style');
+                    themeStyle.id = 'dynamic-theme-style';
+                    document.head.appendChild(themeStyle);
+                }}
+                themeStyle.textContent = `
+                    .stApp {{ background-color: ${{bgColor}} !important; }}
+                    .main .block-container {{ background-color: ${{bgColor}} !important; color: ${{textColor}} !important; }}
+                    section[data-testid="stAppViewContainer"] {{ background-color: ${{bgColor}} !important; }}
+                    div[data-testid="stAppViewContainer"] {{ background-color: ${{bgColor}} !important; }}
+                    [data-testid="stSidebar"] {{ background-color: ${{sidebarBg}} !important; }}
+                    [data-testid="stSidebar"] * {{ color: ${{textColor}} !important; }}
+                    .main * {{ color: ${{textColor}} !important; }}
+                `;
+            }})();
+            </script>
+            """
+            st.markdown(theme_js, unsafe_allow_html=True)
+    
     theme = "dark" if dark_mode else "light"
     load_css(theme)
 
@@ -1383,7 +1450,18 @@ st.markdown('<div class="section-heading">Authentication</div>', unsafe_allow_ht
 col1, col2 = st.columns([4, 1])
 
 with col1:
-    token_input = st.text_input("Enter ENC_TOKEN", type="password", help="Enter your Zerodha ENC_TOKEN to access market data", key="token_input", value=st.session_state.get("ENC_TOKEN", ""))
+    # Get current token value, prioritizing the one from Use button
+    current_token = st.session_state.get("ENC_TOKEN", "")
+    if st.session_state.get("use_token_value"):
+        current_token = st.session_state.use_token_value
+        # Clear after using
+        st.session_state.use_token_value = None
+    
+    token_input = st.text_input("Enter ENC_TOKEN", type="password", help="Enter your Zerodha ENC_TOKEN to access market data", key="token_input", value=current_token)
+    
+    # Show use notification if needed (notification already shown in button click handler)
+    if st.session_state.show_use_notification:
+        st.session_state.show_use_notification = False
 
 with col2:
     st.markdown("<br>", unsafe_allow_html=True)  # Spacing
@@ -1394,10 +1472,27 @@ if save_button and token_input:
     if save_token(token_input):
         st.session_state["ENC_TOKEN"] = token_input
         os.environ["ENC_TOKEN"] = token_input
-        st.success("✓ Token saved successfully to history!")
-        st.rerun()
+        st.session_state.show_save_notification = True
+        # Show notification via JavaScript (no rerun needed)
+        save_notification_js = """
+        <script>
+        setTimeout(function() {
+            const notification = document.createElement('div');
+            notification.style.cssText = 'position:fixed;top:20px;right:20px;background:#4CAF50;color:white;padding:15px 20px;border-radius:8px;z-index:9999;box-shadow:0 4px 6px rgba(0,0,0,0.3);font-weight:bold;';
+            notification.innerHTML = '✓ Token saved successfully to history!';
+            document.body.appendChild(notification);
+            setTimeout(function() { notification.style.opacity = '0'; notification.style.transition = 'opacity 0.5s'; }, 2500);
+            setTimeout(function() { notification.remove(); }, 3000);
+        }, 100);
+        </script>
+        """
+        st.markdown(save_notification_js, unsafe_allow_html=True)
     else:
         st.error("❌ Failed to save token")
+
+# Clear save notification flag if needed
+if st.session_state.show_save_notification:
+    st.session_state.show_save_notification = False
 
 if token_input and not save_button:
     # Auto-use token if entered but not saved yet
@@ -1464,7 +1559,25 @@ with st.expander("📜 Token History & Management", expanded=False):
                         st.session_state["ENC_TOKEN"] = token_val
                         os.environ["ENC_TOKEN"] = token_val
                         save_token(token_val)  # Update last used
-                        st.success("✓ Token activated!")
+                        st.session_state.use_token_value = token_val
+                        st.session_state.show_use_notification = True
+                        # Show notification via JavaScript (no rerun needed)
+                        notification_js = """
+                        <script>
+                        setTimeout(function() {
+                            const notification = document.createElement('div');
+                            notification.style.cssText = 'position:fixed;top:20px;right:20px;background:#4CAF50;color:white;padding:15px 20px;border-radius:8px;z-index:9999;box-shadow:0 4px 6px rgba(0,0,0,0.3);font-weight:bold;';
+                            notification.innerHTML = '✓ Token activated! Loading into input field...';
+                            document.body.appendChild(notification);
+                            setTimeout(function() { notification.style.opacity = '0'; notification.style.transition = 'opacity 0.5s'; }, 2000);
+                            setTimeout(function() { notification.remove(); }, 2500);
+                        }, 100);
+                        </script>
+                        """
+                        st.markdown(notification_js, unsafe_allow_html=True)
+                        # Minimal rerun to update input field - preserve processing state
+                        processing_flag = st.session_state.get('is_processing', False)
+                        st.session_state.is_processing = processing_flag
                         st.rerun()
                 
                 with col4:
@@ -1564,6 +1677,17 @@ options = ["09:15", "10:15", "11:15", "12:15", "13:15", "14:15","15:15"]
 
 # Add a radio button group
 selected_time_slot = st.sidebar.radio("Choose hourly time slot:", options, key="time_slot_radio")
+
+# Toggle for High/Low columns visibility
+st.sidebar.markdown("---")
+st.sidebar.markdown("### Column Visibility")
+show_high_low_columns = st.sidebar.toggle(
+    "Show High 1-3 & Low 1-3 Columns",
+    value=st.session_state.get("show_high_low_columns", True),
+    key="show_high_low_columns_toggle",
+    help="Enable/disable High 1, High 2, High 3, Low 1, Low 2, Low 3 columns in all analysis tables"
+)
+st.session_state.show_high_low_columns = show_high_low_columns
 
 #st.write(date_selected.strftime("%Y-%m-%d") + " " +time_slot)
 
@@ -3306,22 +3430,47 @@ def generate_all_predictions(curr_datetime):
               high_low_result = get_zerodha_data(past_hour_datetime, rolling_date, selected_ticker_key, "60minute")
               high = high_low_result.iloc[0,2] #get high from df
               low = high_low_result.iloc[0,3] #get low from df
-          data_frames.append({
+          # Check if High/Low columns should be calculated (performance optimization)
+          show_high_low = st.session_state.get("show_high_low_columns", True)
+          
+          # Pre-calculate common values only if needed
+          error_val = float(result['error_value'])
+          high_val = float(high)
+          low_val = float(low)
+          
+          # Calculate base values (always needed for Uptrend/Downtrend)
+          uptrend_base = high_val + (error_val * 0.33801)
+          downtrend_base = low_val - (error_val * 0.36002)
+          
+          # Base data dictionary
+          row_data = {
               'date_stamp' : rolling_date,#result['date_stamp'],
               #'pressure_value' : result['pressure_value'],
               'error_value'  : result['error_value'],
               'high' : high,
               'low' : low,
-              'Uptrend'  :float(high) + (float(result['error_value']) * 0.33801),
-              'Downtrend'  :float(low) - (float(result['error_value']) * 0.36002),
-              'High 1': float(high) + (float(result['error_value']) * 0.33801) + float(result['error_value']) * 0.618,
-              'High 2': float(high) + (float(result['error_value']) * 0.33801) + float(result['error_value']) * 0.786,
-              'High 3': float(high) + (float(result['error_value']) * 0.33801) + float(result['error_value']) ,
-              'Low 1': float(low) - (float(result['error_value']) * 0.36002) - float(result['error_value']) * 0.618,
-              'Low 2': float(low) - (float(result['error_value']) * 0.36002) - float(result['error_value']) * 0.786,
-              'Low 3': float(low) - (float(result['error_value']) * 0.36002) - float(result['error_value']) 
+              'Uptrend'  : uptrend_base,
+              'Downtrend'  : downtrend_base,
               #'Open' : result['Open']
+          }
+          
+          # Only calculate High 1-3 and Low 1-3 when enabled (saves processing time)
+          if show_high_low:
+              # Pre-calculate multipliers for efficiency
+              error_618 = error_val * 0.618
+              error_786 = error_val * 0.786
+              error_full = error_val
+              
+              row_data.update({
+                  'High 1': uptrend_base + error_618,
+                  'High 2': uptrend_base + error_786,
+                  'High 3': uptrend_base + error_full,
+                  'Low 1': downtrend_base - error_618,
+                  'Low 2': downtrend_base - error_786,
+                  'Low 3': downtrend_base - error_full
               })
+          
+          data_frames.append(row_data)
           progress_bar.progress(int((idx + 1) / total_slots * 100))
       progress_bar.empty()
       # Concatenate all DataFrames
@@ -3353,22 +3502,47 @@ def generate_all_predictions(curr_datetime):
           high = high_low_result.iloc[0,2] #get high from df
           low = high_low_result.iloc[0,3] #get low from df
             
-          data_frames.append({
+          # Check if High/Low columns should be calculated (performance optimization)
+          show_high_low = st.session_state.get("show_high_low_columns", True)
+          
+          # Pre-calculate common values only if needed
+          error_val = float(result['error_value'])
+          high_val = float(high)
+          low_val = float(low)
+          
+          # Calculate base values (always needed for Uptrend/Downtrend)
+          uptrend_base = high_val + (error_val * 0.33801)
+          downtrend_base = low_val - (error_val * 0.36002)
+          
+          # Base data dictionary
+          row_data = {
               'date_stamp' : result['date_stamp'],
               #'pressure_value' : result['pressure_value'],
               'error_value'  : result['error_value'],
               'high' : high,
               'low' : low,
-              'Uptrend'  :float(high) + (float(result['error_value']) * 0.33801),
-              'Downtrend'  :float(low) - (float(result['error_value']) * 0.36002),
-              'High 1': float(high) + (float(result['error_value']) * 0.33801) + float(result['error_value']) * 0.618,
-              'High 2': float(high) + (float(result['error_value']) * 0.33801) + float(result['error_value']) * 0.786,
-              'High 3': float(high) + (float(result['error_value']) * 0.33801) + float(result['error_value']) ,
-              'Low 1': float(low) - (float(result['error_value']) * 0.36002) - float(result['error_value']) * 0.618,
-              'Low 2': float(low) - (float(result['error_value']) * 0.36002) - float(result['error_value']) * 0.786,
-              'Low 3': float(low) - (float(result['error_value']) * 0.36002) - float(result['error_value']) 
+              'Uptrend'  : uptrend_base,
+              'Downtrend'  : downtrend_base,
               #'Open' : result['Open']
+          }
+          
+          # Only calculate High 1-3 and Low 1-3 when enabled (saves processing time)
+          if show_high_low:
+              # Pre-calculate multipliers for efficiency
+              error_618 = error_val * 0.618
+              error_786 = error_val * 0.786
+              error_full = error_val
+              
+              row_data.update({
+                  'High 1': uptrend_base + error_618,
+                  'High 2': uptrend_base + error_786,
+                  'High 3': uptrend_base + error_full,
+                  'Low 1': downtrend_base - error_618,
+                  'Low 2': downtrend_base - error_786,
+                  'Low 3': downtrend_base - error_full
               })
+          
+          data_frames.append(row_data)
           daily_progress.progress(int((day_idx + 1) / total_days * 100))
       daily_progress.empty()
       daily_df = pd.DataFrame(data_frames)
@@ -3417,22 +3591,47 @@ def generate_all_predictions(curr_datetime):
           high = last_7_high_low_days['High'][index] #get high from df
           low = last_7_high_low_days['Low'][index] #get low from df
             
-          data_frames.append({
+          # Check if High/Low columns should be calculated (performance optimization)
+          show_high_low = st.session_state.get("show_high_low_columns", True)
+          
+          # Pre-calculate common values only if needed
+          error_val = float(result['error_value'])
+          high_val = float(high)
+          low_val = float(low)
+          
+          # Calculate base values (always needed for Uptrend/Downtrend)
+          uptrend_base = high_val + (error_val * 0.33801)
+          downtrend_base = low_val - (error_val * 0.36002)
+          
+          # Base data dictionary
+          row_data = {
               'date_stamp' : result['date_stamp'],
               #'pressure_value' : result['pressure_value'],
               'error_value'  : result['error_value'],
               'high' : high,
               'low' : low,
-              'Uptrend'  :float(high) + (float(result['error_value']) * 0.33801),
-              'Downtrend'  :float(low) - (float(result['error_value']) * 0.36002),
-              'High 1': float(high) + (float(result['error_value']) * 0.33801) + float(result['error_value']) * 0.618,
-              'High 2': float(high) + (float(result['error_value']) * 0.33801) + float(result['error_value']) * 0.786,
-              'High 3': float(high) + (float(result['error_value']) * 0.33801) + float(result['error_value']) ,
-              'Low 1': float(low) - (float(result['error_value']) * 0.36002) - float(result['error_value']) * 0.618,
-              'Low 2': float(low) - (float(result['error_value']) * 0.36002) - float(result['error_value']) * 0.786,
-              'Low 3': float(low) - (float(result['error_value']) * 0.36002) - float(result['error_value']) 
+              'Uptrend'  : uptrend_base,
+              'Downtrend'  : downtrend_base,
               #'Open' : result['Open']
+          }
+          
+          # Only calculate High 1-3 and Low 1-3 when enabled (saves processing time)
+          if show_high_low:
+              # Pre-calculate multipliers for efficiency
+              error_618 = error_val * 0.618
+              error_786 = error_val * 0.786
+              error_full = error_val
+              
+              row_data.update({
+                  'High 1': uptrend_base + error_618,
+                  'High 2': uptrend_base + error_786,
+                  'High 3': uptrend_base + error_full,
+                  'Low 1': downtrend_base - error_618,
+                  'Low 2': downtrend_base - error_786,
+                  'Low 3': downtrend_base - error_full
               })
+          
+          data_frames.append(row_data)
           weekly_progress.progress(int((index + 1) / total_weeks * 100))
       weekly_progress.empty()
       weekly_df = pd.DataFrame(data_frames)
@@ -3515,22 +3714,47 @@ def generate_all_predictions(curr_datetime):
           high = last_7_high_low_month_days['High'][index] #get high from df
           low = last_7_high_low_month_days['Low'][index] #get low from df
 
-          data_frames.append({
+          # Check if High/Low columns should be calculated (performance optimization)
+          show_high_low = st.session_state.get("show_high_low_columns", True)
+          
+          # Pre-calculate common values only if needed
+          error_val = float(result['error_value'])
+          high_val = float(high)
+          low_val = float(low)
+          
+          # Calculate base values (always needed for Uptrend/Downtrend)
+          uptrend_base = high_val + (error_val * 0.33801)
+          downtrend_base = low_val - (error_val * 0.36002)
+          
+          # Base data dictionary
+          row_data = {
               'date_stamp' : result['date_stamp'],
               #'pressure_value' : result['pressure_value'],
               'error_value'  : result['error_value'],
               'high' : high,
               'low' : low,
-              'Uptrend'  :float(high) + (float(result['error_value']) * 0.33801),
-              'Downtrend'  :float(low) - (float(result['error_value']) * 0.36002),
-              'High 1': float(high) + (float(result['error_value']) * 0.33801) + float(result['error_value']) * 0.618,
-              'High 2': float(high) + (float(result['error_value']) * 0.33801) + float(result['error_value']) * 0.786,
-              'High 3': float(high) + (float(result['error_value']) * 0.33801) + float(result['error_value']) ,
-              'Low 1': float(low) - (float(result['error_value']) * 0.36002) - float(result['error_value']) * 0.618,
-              'Low 2': float(low) - (float(result['error_value']) * 0.36002) - float(result['error_value']) * 0.786,
-              'Low 3': float(low) - (float(result['error_value']) * 0.36002) - float(result['error_value']) 
+              'Uptrend'  : uptrend_base,
+              'Downtrend'  : downtrend_base,
               #'Open' : result['Open']
+          }
+          
+          # Only calculate High 1-3 and Low 1-3 when enabled (saves processing time)
+          if show_high_low:
+              # Pre-calculate multipliers for efficiency
+              error_618 = error_val * 0.618
+              error_786 = error_val * 0.786
+              error_full = error_val
+              
+              row_data.update({
+                  'High 1': uptrend_base + error_618,
+                  'High 2': uptrend_base + error_786,
+                  'High 3': uptrend_base + error_full,
+                  'Low 1': downtrend_base - error_618,
+                  'Low 2': downtrend_base - error_786,
+                  'Low 3': downtrend_base - error_full
               })
+          
+          data_frames.append(row_data)
           monthly_progress.progress(50 + int((index + 1) / total_months * 50))
       monthly_progress.empty()
       monthly_df = pd.DataFrame(data_frames)
