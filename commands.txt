@@ -1,0 +1,19 @@
+step1
+paste enc_token
+step2
+.\venv\Scripts\activate
+step3
+streamlit run app22.py
+
+==========================================
+NEW SINGLE-COMMAND WORKFLOW:
+==========================================
+Simply run: python run.py
+
+This will automatically:
+1. Create virtual environment (.venv) if it doesn't exist
+2. Install all required packages from requirements.txt
+3. Launch the application (app22.py)
+
+No manual steps needed!
+==========================================
