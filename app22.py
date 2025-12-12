@@ -1689,6 +1689,16 @@ show_high_low_columns = st.sidebar.toggle(
 )
 st.session_state.show_high_low_columns = show_high_low_columns
 
+# Toggle for showing normal table rows or only previous 3 rows
+st.sidebar.markdown("### Table Display")
+show_normal_rows = st.sidebar.toggle(
+    "Show Normal Table Rows",
+    value=st.session_state.get("show_normal_rows", True),
+    key="show_normal_rows_toggle",
+    help="Enable: Show all rows. Disable: Show only previous 3 rows + average (faster processing)"
+)
+st.session_state.show_normal_rows = show_normal_rows
+
 #st.write(date_selected.strftime("%Y-%m-%d") + " " +time_slot)
 
 # This is to get actual numbers (Eg: 123.456789 instead of -1.2345678e+02)
@@ -3406,7 +3416,16 @@ def generate_all_predictions(curr_datetime):
       #print(start_datetime)
       revised_datetime_slot_array = get_datetime_with_time(start_datetime, selected_time_slot, time_slots)
       #print(revised_datetime_slot_array)
+      
+      # Check if we should show only previous 3 rows (performance optimization)
+      show_normal = st.session_state.get("show_normal_rows", True)
+      if not show_normal:
+          # Process first 4 rows: selected row (index 0) + 3 previous rows (index 1,2,3)
+          revised_datetime_slot_array = revised_datetime_slot_array[:4]
+      
       data_frames=[]
+      selected_row_data = None
+      previous_rows_data = []
       progress_bar = st.progress(0)
       total_slots = len(revised_datetime_slot_array)
       for idx, dt_ts in enumerate(revised_datetime_slot_array):
@@ -3470,17 +3489,44 @@ def generate_all_predictions(curr_datetime):
                   'Low 3': downtrend_base - error_full
               })
           
-          data_frames.append(row_data)
+          # Separate selected row from previous rows when not showing normal
+          if not show_normal:
+              if idx == 0:
+                  # First row is the selected row
+                  selected_row_data = row_data.copy()
+                  selected_row_data['date_stamp'] = f"Selected: {rolling_date}"
+              elif idx <= 3:
+                  # Next 3 rows are previous rows
+                  previous_rows_data.append(row_data)
+          else:
+              # Normal mode: add all rows
+              data_frames.append(row_data)
+          
           progress_bar.progress(int((idx + 1) / total_slots * 100))
       progress_bar.empty()
+      
+      # Build final DataFrame based on mode
+      if not show_normal:
+          # Build structured table: Selected row, 3 previous rows, Average of previous 3
+          if selected_row_data:
+              data_frames.append(selected_row_data)
+          if previous_rows_data:
+              data_frames.extend(previous_rows_data)
+              # Calculate average only from previous 3 rows
+              previous_df = pd.DataFrame(previous_rows_data)
+              averages = previous_df.mean(numeric_only=True)
+              averages_dict = averages.to_dict()
+              averages_dict['date_stamp'] = 'Average (Previous 3 Rows)'
+              data_frames.append(averages_dict)
+      
       # Concatenate all DataFrames
       hourly_df = pd.DataFrame(data_frames)
-
-      # Calculate averages for numeric columns
-      averages = hourly_df.mean(numeric_only=True)
-      # Append the average row to the DataFrame
-      averages['date_stamp'] = 'Average'  # Add a label for the "Name" column
-      hourly_df = pd.concat([hourly_df, averages.to_frame().T], ignore_index=True)
+      
+      # For normal mode, calculate averages for all rows
+      if show_normal:
+          averages = hourly_df.mean(numeric_only=True)
+          averages['date_stamp'] = 'Average'
+          hourly_df = pd.concat([hourly_df, averages.to_frame().T], ignore_index=True)
 
       st.markdown('<div class="section-heading">Hourly Analysis</div>', unsafe_allow_html=True)
       st.markdown(f'<div class="govt-card">{hourly_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
@@ -3493,6 +3539,14 @@ def generate_all_predictions(curr_datetime):
       # Get the last 7 weekdays and its previous weekday
       last_weekdays_with_previous = get_last_weekdays_with_previous(7,curr_datetime)
       
+      # Check if we should show only previous 3 rows (performance optimization)
+      show_normal = st.session_state.get("show_normal_rows", True)
+      if not show_normal:
+          # Process first 4 days: selected day (index 0) + 3 previous days (index 1,2,3)
+          last_weekdays_with_previous = last_weekdays_with_previous[:4]
+      
+      selected_row_data = None
+      previous_rows_data = []
       daily_progress = st.progress(0)
       total_days = len(last_weekdays_with_previous)
       for day_idx, (current, previous) in enumerate(last_weekdays_with_previous):
@@ -3542,16 +3596,43 @@ def generate_all_predictions(curr_datetime):
                   'Low 3': downtrend_base - error_full
               })
           
-          data_frames.append(row_data)
+          # Separate selected row from previous rows when not showing normal
+          if not show_normal:
+              if day_idx == 0:
+                  # First row is the selected row
+                  selected_row_data = row_data.copy()
+                  selected_row_data['date_stamp'] = f"Selected: {result['date_stamp']}"
+              elif day_idx <= 3:
+                  # Next 3 rows are previous rows
+                  previous_rows_data.append(row_data)
+          else:
+              # Normal mode: add all rows
+              data_frames.append(row_data)
+          
           daily_progress.progress(int((day_idx + 1) / total_days * 100))
       daily_progress.empty()
+      
+      # Build final DataFrame based on mode
+      if not show_normal:
+          # Build structured table: Selected row, 3 previous rows, Average of previous 3
+          if selected_row_data:
+              data_frames.append(selected_row_data)
+          if previous_rows_data:
+              data_frames.extend(previous_rows_data)
+              # Calculate average only from previous 3 rows
+              previous_df = pd.DataFrame(previous_rows_data)
+              averages = previous_df.mean(numeric_only=True)
+              averages_dict = averages.to_dict()
+              averages_dict['date_stamp'] = 'Average (Previous 3 Rows)'
+              data_frames.append(averages_dict)
+      
       daily_df = pd.DataFrame(data_frames)
-
-      # Calculate averages for numeric columns
-      averages = daily_df.mean(numeric_only=True)
-      # Append the average row to the DataFrame
-      averages['date_stamp'] = 'Average'  # Add a label for the "Name" column
-      daily_df = pd.concat([daily_df, averages.to_frame().T], ignore_index=True)
+      
+      # For normal mode, calculate averages for all rows
+      if show_normal:
+          averages = daily_df.mean(numeric_only=True)
+          averages['date_stamp'] = 'Average'
+          daily_df = pd.concat([daily_df, averages.to_frame().T], ignore_index=True)
 
       st.markdown(f'<div class="govt-card">{daily_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
       ######################################
@@ -3581,6 +3662,15 @@ def generate_all_predictions(curr_datetime):
       last_7_working_days = last_7_working_days.reset_index(drop=True)
       last_7_high_low_days = last_7_high_low_days.reset_index(drop=True)
 
+      # Check if we should show only previous 3 rows (performance optimization)
+      show_normal = st.session_state.get("show_normal_rows", True)
+      if not show_normal:
+          # Process first 4 weeks: selected week (index 0) + 3 previous weeks (index 1,2,3)
+          last_7_working_days = last_7_working_days.head(4)
+          last_7_high_low_days = last_7_high_low_days.head(4)
+
+      selected_row_data = None
+      previous_rows_data = []
       weekly_progress = st.progress(0)
       total_weeks = len(last_7_working_days)
       for index, work_day in enumerate(last_7_working_days.iterrows()):
@@ -3631,16 +3721,43 @@ def generate_all_predictions(curr_datetime):
                   'Low 3': downtrend_base - error_full
               })
           
-          data_frames.append(row_data)
+          # Separate selected row from previous rows when not showing normal
+          if not show_normal:
+              if index == 0:
+                  # First row is the selected row
+                  selected_row_data = row_data.copy()
+                  selected_row_data['date_stamp'] = f"Selected: {result['date_stamp']}"
+              elif index <= 3:
+                  # Next 3 rows are previous rows
+                  previous_rows_data.append(row_data)
+          else:
+              # Normal mode: add all rows
+              data_frames.append(row_data)
+          
           weekly_progress.progress(int((index + 1) / total_weeks * 100))
       weekly_progress.empty()
+      
+      # Build final DataFrame based on mode
+      if not show_normal:
+          # Build structured table: Selected row, 3 previous rows, Average of previous 3
+          if selected_row_data:
+              data_frames.append(selected_row_data)
+          if previous_rows_data:
+              data_frames.extend(previous_rows_data)
+              # Calculate average only from previous 3 rows
+              previous_df = pd.DataFrame(previous_rows_data)
+              averages = previous_df.mean(numeric_only=True)
+              averages_dict = averages.to_dict()
+              averages_dict['date_stamp'] = 'Average (Previous 3 Rows)'
+              data_frames.append(averages_dict)
+      
       weekly_df = pd.DataFrame(data_frames)
-
-      # Calculate averages for numeric columns
-      averages = weekly_df.mean(numeric_only=True)
-      # Append the average row to the DataFrame
-      averages['date_stamp'] = 'Average'  # Add a label for the "Name" column
-      weekly_df = pd.concat([weekly_df, averages.to_frame().T], ignore_index=True)
+      
+      # For normal mode, calculate averages for all rows
+      if show_normal:
+          averages = weekly_df.mean(numeric_only=True)
+          averages['date_stamp'] = 'Average'
+          weekly_df = pd.concat([weekly_df, averages.to_frame().T], ignore_index=True)
 
       st.markdown(f'<div class="govt-card">{weekly_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
       # ######################################
@@ -3702,6 +3819,15 @@ def generate_all_predictions(curr_datetime):
       last_7_working_months = last_7_working_months.reset_index(drop=True)
       last_7_high_low_month_days = last_7_high_low_month_days.reset_index(drop=True)
 
+      # Check if we should show only previous 3 rows (performance optimization)
+      show_normal = st.session_state.get("show_normal_rows", True)
+      if not show_normal:
+          # Process first 4 months: selected month (index 0) + 3 previous months (index 1,2,3)
+          last_7_working_months = last_7_working_months.head(4)
+          last_7_high_low_month_days = last_7_high_low_month_days.head(4)
+
+      selected_row_data = None
+      previous_rows_data = []
       # Print the results
       monthly_progress = st.progress(50)
       total_months = len(last_7_working_months)
@@ -3754,16 +3880,43 @@ def generate_all_predictions(curr_datetime):
                   'Low 3': downtrend_base - error_full
               })
           
-          data_frames.append(row_data)
+          # Separate selected row from previous rows when not showing normal
+          if not show_normal:
+              if index == 0:
+                  # First row is the selected row
+                  selected_row_data = row_data.copy()
+                  selected_row_data['date_stamp'] = f"Selected: {result['date_stamp']}"
+              elif index <= 3:
+                  # Next 3 rows are previous rows
+                  previous_rows_data.append(row_data)
+          else:
+              # Normal mode: add all rows
+              data_frames.append(row_data)
+          
           monthly_progress.progress(50 + int((index + 1) / total_months * 50))
       monthly_progress.empty()
+      
+      # Build final DataFrame based on mode
+      if not show_normal:
+          # Build structured table: Selected row, 3 previous rows, Average of previous 3
+          if selected_row_data:
+              data_frames.append(selected_row_data)
+          if previous_rows_data:
+              data_frames.extend(previous_rows_data)
+              # Calculate average only from previous 3 rows
+              previous_df = pd.DataFrame(previous_rows_data)
+              averages = previous_df.mean(numeric_only=True)
+              averages_dict = averages.to_dict()
+              averages_dict['date_stamp'] = 'Average (Previous 3 Rows)'
+              data_frames.append(averages_dict)
+      
       monthly_df = pd.DataFrame(data_frames)
-
-      # Calculate averages for numeric columns
-      averages = monthly_df.mean(numeric_only=True)
-      # Append the average row to the DataFrame
-      averages['date_stamp'] = 'Average'  # Add a label for the "Name" column
-      monthly_df = pd.concat([monthly_df, averages.to_frame().T], ignore_index=True)
+      
+      # For normal mode, calculate averages for all rows
+      if show_normal:
+          averages = monthly_df.mean(numeric_only=True)
+          averages['date_stamp'] = 'Average'
+          monthly_df = pd.concat([monthly_df, averages.to_frame().T], ignore_index=True)
 
       st.markdown(f'<div class="govt-card">{monthly_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
       ######################################
