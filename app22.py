@@ -3427,49 +3427,67 @@ def get_current_and_past_month_dates(input_date,n):
         month_dates.append((start_date, end_date))
 
     return month_dates
-# Function to generate time slots for new feature
+# Function to generate time slots for new feature with day type (c1, p1, p2)
 def get_new_time_slot_datetimes(date_str, selected_time):
     """
-    Generate datetime slots for new time slot feature (all from previous day only):
-    - 09:15: previous day's 12:15, 13:15, 14:15, 15:15, 9:15, 10:15, 11:15
-    - 12:15: previous day's 15:15, 9:15, 10:15, 11:15, 12:15, 13:15, 14:15
-    - 15:15: previous day's 9:15, 10:15, 11:15, 12:15, 13:15, 14:15, 15:15
+    Generate datetime slots for new time slot feature with day type labels:
+    - 09:15: p1 (Yesterday): 12:15, 11:15, 10:15, 9:15 | p2 (Day before): 15:15, 14:15, 13:15
+    - 12:15: p1 (Yesterday): 15:15, 14:15, 13:15, 12:15, 11:15, 10:15, 9:15
+    - 15:15: c1 (Current day): 9:15 | p1 (Yesterday): 15:15, 14:15, 13:15, 12:15, 11:15, 10:15
+    
+    Returns: List of tuples (datetime_string, day_type) where day_type is 'c1', 'p1', or 'p2'
     """
     date = datetime.strptime(date_str, '%Y-%m-%d')
     result = []
     
-    # Get previous day (skip weekends)
-    day_before = date - timedelta(days=1)
-    if day_before.weekday() >= 5:  # 5 = Saturday, 6 = Sunday
-        # Move back to the previous Friday
-        day_before = day_before - timedelta(days=(day_before.weekday() - 4))  # 4 = Friday
+    # Helper function to get previous weekday
+    def get_previous_weekday(d):
+        prev = d - timedelta(days=1)
+        if prev.weekday() >= 5:  # 5 = Saturday, 6 = Sunday
+            prev = prev - timedelta(days=(prev.weekday() - 4))  # 4 = Friday
+        return prev
+    
+    # Get p1 (Yesterday) and p2 (Day before yesterday)
+    p1 = get_previous_weekday(date)
+    p2 = get_previous_weekday(p1)
     
     if selected_time == "09:15":
-        # Previous day's 12:15, 13:15, 14:15, 15:15, 9:15, 10:15, 11:15 (all from previous day)
-        for time_str in ["12:15", "13:15", "14:15", "15:15", "09:15", "10:15", "11:15"]:
+        # p1 (Yesterday): 12:15, 11:15, 10:15, 9:15
+        for time_str in ["12:15", "11:15", "10:15", "09:15"]:
             current_time = datetime.strptime(time_str, '%H:%M').time()
-            current_datetime = datetime.combine(day_before, current_time)
-            result.append(current_datetime.strftime('%Y-%m-%d %H:%M'))
+            current_datetime = datetime.combine(p1, current_time)
+            result.append((current_datetime.strftime('%Y-%m-%d %H:%M'), 'p1'))
+        
+        # p2 (Day before yesterday): 15:15, 14:15, 13:15
+        for time_str in ["15:15", "14:15", "13:15"]:
+            current_time = datetime.strptime(time_str, '%H:%M').time()
+            current_datetime = datetime.combine(p2, current_time)
+            result.append((current_datetime.strftime('%Y-%m-%d %H:%M'), 'p2'))
             
     elif selected_time == "12:15":
-        # Previous day's 15:15, 9:15, 10:15, 11:15, 12:15, 13:15, 14:15 (all from previous day)
-        for time_str in ["15:15", "09:15", "10:15", "11:15", "12:15", "13:15", "14:15"]:
+        # p1 (Yesterday): 15:15, 14:15, 13:15, 12:15, 11:15, 10:15, 9:15
+        for time_str in ["15:15", "14:15", "13:15", "12:15", "11:15", "10:15", "09:15"]:
             current_time = datetime.strptime(time_str, '%H:%M').time()
-            current_datetime = datetime.combine(day_before, current_time)
-            result.append(current_datetime.strftime('%Y-%m-%d %H:%M'))
+            current_datetime = datetime.combine(p1, current_time)
+            result.append((current_datetime.strftime('%Y-%m-%d %H:%M'), 'p1'))
             
     elif selected_time == "15:15":
-        # Previous day's 9:15, 10:15, 11:15, 12:15, 13:15, 14:15, 15:15 (all from previous day)
-        for time_str in ["09:15", "10:15", "11:15", "12:15", "13:15", "14:15", "15:15"]:
+        # c1 (Current day): 9:15
+        present_time = datetime.strptime("09:15", '%H:%M').time()
+        present_datetime = datetime.combine(date, present_time)
+        result.append((present_datetime.strftime('%Y-%m-%d %H:%M'), 'c1'))
+        
+        # p1 (Yesterday): 15:15, 14:15, 13:15, 12:15, 11:15, 10:15
+        for time_str in ["15:15", "14:15", "13:15", "12:15", "11:15", "10:15"]:
             current_time = datetime.strptime(time_str, '%H:%M').time()
-            current_datetime = datetime.combine(day_before, current_time)
-            result.append(current_datetime.strftime('%Y-%m-%d %H:%M'))
+            current_datetime = datetime.combine(p1, current_time)
+            result.append((current_datetime.strftime('%Y-%m-%d %H:%M'), 'p1'))
     else:
         # Default to all slots (previous day)
         for time_str in ["09:15", "10:15", "11:15", "12:15", "13:15", "14:15", "15:15"]:
             current_time = datetime.strptime(time_str, '%H:%M').time()
-            current_datetime = datetime.combine(day_before, current_time)
-            result.append(current_datetime.strftime('%Y-%m-%d %H:%M'))
+            current_datetime = datetime.combine(p1, current_time)
+            result.append((current_datetime.strftime('%Y-%m-%d %H:%M'), 'p1'))
     
     return result
 
@@ -3523,6 +3541,7 @@ def generate_all_predictions(curr_datetime):
       ###########HOURLY##############
       if st.session_state.get("show_hourly", True):
           st.info("📊 Processing Hourly data...")
+          
           #to achieve circular loop in hourly we should change time_slot loop according to the selection
           start_datetime = curr_datetime.strftime("%Y-%m-%d")
           #print(start_datetime)
@@ -3549,7 +3568,14 @@ def generate_all_predictions(curr_datetime):
           previous_rows_data = []
           progress_bar = st.progress(0)
           total_slots = len(revised_datetime_slot_array)
-          for idx, dt_ts in enumerate(revised_datetime_slot_array):
+          for idx, dt_ts_item in enumerate(revised_datetime_slot_array):
+              # Handle tuple format (datetime_string, day_type) for new feature, or string for original
+              if use_new_time_slot and isinstance(dt_ts_item, tuple):
+                  dt_ts, day_type = dt_ts_item
+              else:
+                  dt_ts = dt_ts_item
+                  day_type = None
+              
               rolling_date = datetime.strptime(dt_ts,"%Y-%m-%d %H:%M")
               ts =  datetime.strftime(rolling_date,"%H:%M")
               #print(curr_datetime,"curr_datetime")
@@ -3594,8 +3620,11 @@ def generate_all_predictions(curr_datetime):
               # Base data dictionary - different columns for new time slot feature
               if use_new_time_slot:
                   # New time slot feature: only date_stamp, error_value, Uptrend, Downtrend
+                  # Format date_stamp with day type label (c1, p1, p2)
+                  day_type_label = f" ({day_type})" if day_type else ""
+                  date_stamp_display = f"{rolling_date.strftime('%Y-%m-%d %H:%M')}{day_type_label}"
                   row_data = {
-                      'date_stamp' : rolling_date,
+                      'date_stamp' : date_stamp_display,
                       'error_value'  : result['error_value'],
                       'Uptrend'  : uptrend_base,
                       'Downtrend'  : downtrend_base
@@ -3656,10 +3685,12 @@ def generate_all_predictions(curr_datetime):
               # New time slot feature: show all rows and their average, or only average
               # All rows are already in data_frames from the loop
               hourly_df = pd.DataFrame(data_frames)
-              # Calculate average of all rows
+              # Calculate average of all displayed rows only
               if not hourly_df.empty:
+                  # Calculate average only from the displayed rows (excluding date_stamp)
                   averages = hourly_df.mean(numeric_only=True)
-                  averages['date_stamp'] = 'Average'
+                  # Format average row showing it's calculated from displayed rows
+                  averages['date_stamp'] = f'Average (from {len(hourly_df)} displayed rows)'
                   
                   # Check global toggle for showing rows or only average
                   show_table_rows = st.session_state.get("show_table_rows", True)
@@ -3711,7 +3742,21 @@ def generate_all_predictions(curr_datetime):
                       # Show only average row
                       hourly_df = averages.to_frame().T
 
-          st.markdown('<div class="section-heading">Hourly Analysis</div>', unsafe_allow_html=True)
+          # Display section heading with time slot info for new feature
+          use_new_time_slot = st.session_state.get("use_new_time_slot", False)
+          if use_new_time_slot:
+              # Display header with selected time slot information
+              day_type_info = {
+                  "09:15": "p1 (Yesterday): 12:15, 11:15, 10:15, 9:15 | p2 (Day before): 15:15, 14:15, 13:15",
+                  "12:15": "p1 (Yesterday): 15:15, 14:15, 13:15, 12:15, 11:15, 10:15, 9:15",
+                  "15:15": "c1 (Current day): 9:15 | p1 (Yesterday): 15:15, 14:15, 13:15, 12:15, 11:15, 10:15"
+              }
+              selected_time_info = day_type_info.get(selected_time_slot, "")
+              st.markdown(f'<div class="section-heading">Hourly Analysis - Selected: {selected_time_slot}</div>', unsafe_allow_html=True)
+              if selected_time_info:
+                  st.markdown(f'<p style="color: #E9C46A; font-size: 14px; margin-bottom: 10px;"><strong>Rows used for calculation:</strong> {selected_time_info}</p>', unsafe_allow_html=True)
+          else:
+              st.markdown('<div class="section-heading">Hourly Analysis</div>', unsafe_allow_html=True)
           st.markdown(f'<div class="govt-card">{hourly_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
       #########################
       ###########DAILY##############
