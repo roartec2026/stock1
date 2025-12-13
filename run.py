@@ -19,6 +19,10 @@ def run_command(command, shell=False):
         if result.stdout:
             print(result.stdout)
         return True
+    except FileNotFoundError as e:
+        print(f"Error: File not found - {e}")
+        print(f"Command: {' '.join(command) if isinstance(command, list) else command}")
+        return False
     except subprocess.CalledProcessError as e:
         print(f"Error executing command: {' '.join(command) if isinstance(command, list) else command}")
         print(f"Error output: {e.stderr}")
@@ -58,9 +62,16 @@ def main():
     if not os.path.exists("requirements.txt"):
         print("Warning: requirements.txt not found. Skipping package installation.")
     else:
-        if not run_command([pip_path, "install", "-r", "requirements.txt"]):
-            print("Failed to install requirements.")
-            return 1
+        # Use python -m pip instead of pip directly for better compatibility
+        if not os.path.exists(pip_path):
+            # If pip.exe doesn't exist, use python -m pip
+            if not run_command([python_path, "-m", "pip", "install", "-r", "requirements.txt"]):
+                print("Failed to install requirements.")
+                return 1
+        else:
+            if not run_command([pip_path, "install", "-r", "requirements.txt"]):
+                print("Failed to install requirements.")
+                return 1
     
     # Step 4: Run the main application
     print("\n[3/3] Starting application...")

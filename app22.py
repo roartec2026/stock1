@@ -1699,6 +1699,40 @@ show_normal_rows = st.sidebar.toggle(
 )
 st.session_state.show_normal_rows = show_normal_rows
 
+# Checkboxes for Analysis Sections
+st.sidebar.markdown("### Analysis Sections")
+show_hourly = st.sidebar.checkbox(
+    "Hourly Analysis",
+    value=st.session_state.get("show_hourly", True),
+    key="show_hourly_checkbox",
+    help="Enable/disable Hourly Analysis table display and calculation"
+)
+st.session_state.show_hourly = show_hourly
+
+show_daily = st.sidebar.checkbox(
+    "Daily Analysis",
+    value=st.session_state.get("show_daily", True),
+    key="show_daily_checkbox",
+    help="Enable/disable Daily Analysis table display and calculation"
+)
+st.session_state.show_daily = show_daily
+
+show_weekly = st.sidebar.checkbox(
+    "Weekly Analysis",
+    value=st.session_state.get("show_weekly", True),
+    key="show_weekly_checkbox",
+    help="Enable/disable Weekly Analysis table display and calculation"
+)
+st.session_state.show_weekly = show_weekly
+
+show_monthly = st.sidebar.checkbox(
+    "Monthly Analysis",
+    value=st.session_state.get("show_monthly", True),
+    key="show_monthly_checkbox",
+    help="Enable/disable Monthly Analysis table display and calculation"
+)
+st.session_state.show_monthly = show_monthly
+
 #st.write(date_selected.strftime("%Y-%m-%d") + " " +time_slot)
 
 # This is to get actual numbers (Eg: 123.456789 instead of -1.2345678e+02)
@@ -3404,537 +3438,554 @@ def get_datetime_with_time(date_str, selected_time, time_slots):
     return result
 
 def generate_all_predictions(curr_datetime):
+  # Initialize all DataFrames to prevent UnboundLocalError
+  hourly_df = pd.DataFrame()
+  daily_df = pd.DataFrame()
+  weekly_df = pd.DataFrame()
+  monthly_df = pd.DataFrame()
+  
   time_slots = ['09:15', '10:15', '11:15', '12:15', '13:15', '14:15' , '15:15']
   #****main date******
   weekday_int = curr_datetime.weekday() 
   if weekday_int >= 0 and weekday_int <= 4:
       
       ###########HOURLY##############
-      st.info("📊 Processing Hourly data...")
-      #to achieve circular loop in hourly we should change time_slot loop according to the selection
-      start_datetime = curr_datetime.strftime("%Y-%m-%d")
-      #print(start_datetime)
-      revised_datetime_slot_array = get_datetime_with_time(start_datetime, selected_time_slot, time_slots)
-      #print(revised_datetime_slot_array)
-      
-      # Check if we should show only previous 3 rows (performance optimization)
-      show_normal = st.session_state.get("show_normal_rows", True)
-      if not show_normal:
-          # Process first 4 rows: selected row (index 0) + 3 previous rows (index 1,2,3)
-          revised_datetime_slot_array = revised_datetime_slot_array[:4]
-      
-      data_frames=[]
-      selected_row_data = None
-      previous_rows_data = []
-      progress_bar = st.progress(0)
-      total_slots = len(revised_datetime_slot_array)
-      for idx, dt_ts in enumerate(revised_datetime_slot_array):
-          rolling_date = datetime.strptime(dt_ts,"%Y-%m-%d %H:%M")
-          ts =  datetime.strftime(rolling_date,"%H:%M")
-          #print(curr_datetime,"curr_datetime")
-          #print(rolling_date,"rolling_date")
-          #print(ts,"ts")
-          if ts=="09:15":
-              result = inputs_final(ts,rolling_date,'60minute','60m')
-              high_low_result = get_zerodha_data(curr_datetime ,curr_datetime + timedelta(minutes=5), selected_ticker_key, "5minute")
-              high = high_low_result.iloc[0,2] #get high from df
-              low = high_low_result.iloc[0,3] #get low from df
-          else:
-              result = inputs_final(ts,rolling_date,'60minute','60m')
-              #setting up 10:15 and getting data of 9:15, 11:15->10:15
-              #revised_datetime = datetime.strptime(rolling_date.strftime("%Y-%m-%d") +" " + ts, "%Y-%m-%d %H:%M")
-              past_hour_datetime = rolling_date - timedelta(minutes=60)
-              #print(past_hour_datetime,"past_hour_datetime")
-              #prev_day_of_revise_date = get_previous_weekday(revised_datetime) - timedelta(minutes=60)
-              high_low_result = get_zerodha_data(past_hour_datetime, rolling_date, selected_ticker_key, "60minute")
-              high = high_low_result.iloc[0,2] #get high from df
-              low = high_low_result.iloc[0,3] #get low from df
-          # Check if High/Low columns should be calculated (performance optimization)
-          show_high_low = st.session_state.get("show_high_low_columns", True)
+      if st.session_state.get("show_hourly", True):
+          st.info("📊 Processing Hourly data...")
+          #to achieve circular loop in hourly we should change time_slot loop according to the selection
+          start_datetime = curr_datetime.strftime("%Y-%m-%d")
+          #print(start_datetime)
+          revised_datetime_slot_array = get_datetime_with_time(start_datetime, selected_time_slot, time_slots)
+          #print(revised_datetime_slot_array)
           
-          # Pre-calculate common values only if needed
-          error_val = float(result['error_value'])
-          high_val = float(high)
-          low_val = float(low)
-          
-          # Calculate base values (always needed for Uptrend/Downtrend)
-          uptrend_base = high_val + (error_val * 0.33801)
-          downtrend_base = low_val - (error_val * 0.36002)
-          
-          # Base data dictionary
-          row_data = {
-              'date_stamp' : rolling_date,#result['date_stamp'],
-              #'pressure_value' : result['pressure_value'],
-              'error_value'  : result['error_value'],
-              'high' : high,
-              'low' : low,
-              'Uptrend'  : uptrend_base,
-              'Downtrend'  : downtrend_base,
-              #'Open' : result['Open']
-          }
-          
-          # Only calculate High 1-3 and Low 1-3 when enabled (saves processing time)
-          if show_high_low:
-              # Pre-calculate multipliers for efficiency
-              error_618 = error_val * 0.618
-              error_786 = error_val * 0.786
-              error_full = error_val
-              
-              row_data.update({
-                  'High 1': uptrend_base + error_618,
-                  'High 2': uptrend_base + error_786,
-                  'High 3': uptrend_base + error_full,
-                  'Low 1': downtrend_base - error_618,
-                  'Low 2': downtrend_base - error_786,
-                  'Low 3': downtrend_base - error_full
-              })
-          
-          # Separate selected row from previous rows when not showing normal
+          # Check if we should show only previous 3 rows (performance optimization)
+          show_normal = st.session_state.get("show_normal_rows", True)
           if not show_normal:
-              if idx == 0:
-                  # First row is the selected row
-                  selected_row_data = row_data.copy()
-                  selected_row_data['date_stamp'] = f"Selected: {rolling_date}"
-              elif idx <= 3:
-                  # Next 3 rows are previous rows
-                  previous_rows_data.append(row_data)
-          else:
-              # Normal mode: add all rows
-              data_frames.append(row_data)
+              # Process first 4 rows: selected row (index 0) + 3 previous rows (index 1,2,3)
+              revised_datetime_slot_array = revised_datetime_slot_array[:4]
           
-          progress_bar.progress(int((idx + 1) / total_slots * 100))
-      progress_bar.empty()
-      
-      # Build final DataFrame based on mode
-      if not show_normal:
-          # Build structured table: Selected row, 3 previous rows, Average of previous 3
-          if selected_row_data:
-              data_frames.append(selected_row_data)
-          if previous_rows_data:
-              data_frames.extend(previous_rows_data)
-              # Calculate average only from previous 3 rows
-              previous_df = pd.DataFrame(previous_rows_data)
-              averages = previous_df.mean(numeric_only=True)
-              averages_dict = averages.to_dict()
-              averages_dict['date_stamp'] = 'Average (Previous 3 Rows)'
-              data_frames.append(averages_dict)
-      
-      # Concatenate all DataFrames
-      hourly_df = pd.DataFrame(data_frames)
-      
-      # For normal mode, calculate averages for all rows
-      if show_normal:
-          averages = hourly_df.mean(numeric_only=True)
-          averages['date_stamp'] = 'Average'
-          hourly_df = pd.concat([hourly_df, averages.to_frame().T], ignore_index=True)
+          data_frames=[]
+          selected_row_data = None
+          previous_rows_data = []
+          progress_bar = st.progress(0)
+          total_slots = len(revised_datetime_slot_array)
+          for idx, dt_ts in enumerate(revised_datetime_slot_array):
+              rolling_date = datetime.strptime(dt_ts,"%Y-%m-%d %H:%M")
+              ts =  datetime.strftime(rolling_date,"%H:%M")
+              #print(curr_datetime,"curr_datetime")
+              #print(rolling_date,"rolling_date")
+              #print(ts,"ts")
+              if ts=="09:15":
+                  result = inputs_final(ts,rolling_date,'60minute','60m')
+                  high_low_result = get_zerodha_data(curr_datetime ,curr_datetime + timedelta(minutes=5), selected_ticker_key, "5minute")
+                  high = high_low_result.iloc[0,2] #get high from df
+                  low = high_low_result.iloc[0,3] #get low from df
+              else:
+                  result = inputs_final(ts,rolling_date,'60minute','60m')
+                  #setting up 10:15 and getting data of 9:15, 11:15->10:15
+                  #revised_datetime = datetime.strptime(rolling_date.strftime("%Y-%m-%d") +" " + ts, "%Y-%m-%d %H:%M")
+                  past_hour_datetime = rolling_date - timedelta(minutes=60)
+                  #print(past_hour_datetime,"past_hour_datetime")
+                  #prev_day_of_revise_date = get_previous_weekday(revised_datetime) - timedelta(minutes=60)
+                  high_low_result = get_zerodha_data(past_hour_datetime, rolling_date, selected_ticker_key, "60minute")
+                  high = high_low_result.iloc[0,2] #get high from df
+                  low = high_low_result.iloc[0,3] #get low from df
+              # Check if High/Low columns should be calculated (performance optimization)
+              show_high_low = st.session_state.get("show_high_low_columns", True)
+              
+              # Pre-calculate common values only if needed
+              error_val = float(result['error_value'])
+              high_val = float(high)
+              low_val = float(low)
+              
+              # Calculate base values (always needed for Uptrend/Downtrend)
+              uptrend_base = high_val + (error_val * 0.33801)
+              downtrend_base = low_val - (error_val * 0.36002)
+              
+              # Base data dictionary
+              row_data = {
+                  'date_stamp' : rolling_date,#result['date_stamp'],
+                  #'pressure_value' : result['pressure_value'],
+                  'error_value'  : result['error_value'],
+                  'high' : high,
+                  'low' : low,
+                  'Uptrend'  : uptrend_base,
+                  'Downtrend'  : downtrend_base,
+                  #'Open' : result['Open']
+              }
+              
+              # Only calculate High 1-3 and Low 1-3 when enabled (saves processing time)
+              if show_high_low:
+                  # Pre-calculate multipliers for efficiency
+                  error_618 = error_val * 0.618
+                  error_786 = error_val * 0.786
+                  error_full = error_val
+                  
+                  row_data.update({
+                      'High 1': uptrend_base + error_618,
+                      'High 2': uptrend_base + error_786,
+                      'High 3': uptrend_base + error_full,
+                      'Low 1': downtrend_base - error_618,
+                      'Low 2': downtrend_base - error_786,
+                      'Low 3': downtrend_base - error_full
+                  })
+              
+              # Separate selected row from previous rows when not showing normal
+              if not show_normal:
+                  if idx == 0:
+                      # First row is the selected row
+                      selected_row_data = row_data.copy()
+                      selected_row_data['date_stamp'] = f"Selected: {rolling_date}"
+                  elif idx <= 3:
+                      # Next 3 rows are previous rows
+                      previous_rows_data.append(row_data)
+              else:
+                  # Normal mode: add all rows
+                  data_frames.append(row_data)
+              
+              progress_bar.progress(int((idx + 1) / total_slots * 100))
+          progress_bar.empty()
+          
+          # Build final DataFrame based on mode
+          if not show_normal:
+              # Build structured table: Selected row, 3 previous rows, Average of previous 3
+              if selected_row_data:
+                  data_frames.append(selected_row_data)
+              if previous_rows_data:
+                  data_frames.extend(previous_rows_data)
+                  # Calculate average only from previous 3 rows
+                  previous_df = pd.DataFrame(previous_rows_data)
+                  averages = previous_df.mean(numeric_only=True)
+                  averages_dict = averages.to_dict()
+                  averages_dict['date_stamp'] = 'Average (Previous 3 Rows)'
+                  data_frames.append(averages_dict)
+          
+          # Concatenate all DataFrames
+          hourly_df = pd.DataFrame(data_frames)
+          
+          # For normal mode, calculate averages for all rows
+          if show_normal:
+              averages = hourly_df.mean(numeric_only=True)
+              averages['date_stamp'] = 'Average'
+              hourly_df = pd.concat([hourly_df, averages.to_frame().T], ignore_index=True)
 
-      st.markdown('<div class="section-heading">Hourly Analysis</div>', unsafe_allow_html=True)
-      st.markdown(f'<div class="govt-card">{hourly_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
+          st.markdown('<div class="section-heading">Hourly Analysis</div>', unsafe_allow_html=True)
+          st.markdown(f'<div class="govt-card">{hourly_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
       #########################
       ###########DAILY##############
-      st.info("📊 Processing Daily data...")
-      data_frames=[]
-      st.markdown('<div class="section-heading">Daily Analysis</div>', unsafe_allow_html=True)
+      if st.session_state.get("show_daily", True):
+          st.info("📊 Processing Daily data...")
+          data_frames=[]
+          st.markdown('<div class="section-heading">Daily Analysis</div>', unsafe_allow_html=True)
 
-      # Get the last 7 weekdays and its previous weekday
-      last_weekdays_with_previous = get_last_weekdays_with_previous(7,curr_datetime)
-      
-      # Check if we should show only previous 3 rows (performance optimization)
-      show_normal = st.session_state.get("show_normal_rows", True)
-      if not show_normal:
-          # Process first 4 days: selected day (index 0) + 3 previous days (index 1,2,3)
-          last_weekdays_with_previous = last_weekdays_with_previous[:4]
-      
-      selected_row_data = None
-      previous_rows_data = []
-      daily_progress = st.progress(0)
-      total_days = len(last_weekdays_with_previous)
-      for day_idx, (current, previous) in enumerate(last_weekdays_with_previous):
-          result = inputs_final(ts,current,'day',"1d")
-          high_low_result = get_zerodha_data(previous ,current, selected_ticker_key, "day")
-          #print(high_low_result)
-          high = high_low_result.iloc[0,2] #get high from df
-          low = high_low_result.iloc[0,3] #get low from df
-            
-          # Check if High/Low columns should be calculated (performance optimization)
-          show_high_low = st.session_state.get("show_high_low_columns", True)
+          # Get the last 7 weekdays and its previous weekday
+          last_weekdays_with_previous = get_last_weekdays_with_previous(7,curr_datetime)
           
-          # Pre-calculate common values only if needed
-          error_val = float(result['error_value'])
-          high_val = float(high)
-          low_val = float(low)
-          
-          # Calculate base values (always needed for Uptrend/Downtrend)
-          uptrend_base = high_val + (error_val * 0.33801)
-          downtrend_base = low_val - (error_val * 0.36002)
-          
-          # Base data dictionary
-          row_data = {
-              'date_stamp' : result['date_stamp'],
-              #'pressure_value' : result['pressure_value'],
-              'error_value'  : result['error_value'],
-              'high' : high,
-              'low' : low,
-              'Uptrend'  : uptrend_base,
-              'Downtrend'  : downtrend_base,
-              #'Open' : result['Open']
-          }
-          
-          # Only calculate High 1-3 and Low 1-3 when enabled (saves processing time)
-          if show_high_low:
-              # Pre-calculate multipliers for efficiency
-              error_618 = error_val * 0.618
-              error_786 = error_val * 0.786
-              error_full = error_val
-              
-              row_data.update({
-                  'High 1': uptrend_base + error_618,
-                  'High 2': uptrend_base + error_786,
-                  'High 3': uptrend_base + error_full,
-                  'Low 1': downtrend_base - error_618,
-                  'Low 2': downtrend_base - error_786,
-                  'Low 3': downtrend_base - error_full
-              })
-          
-          # Separate selected row from previous rows when not showing normal
+          # Check if we should show only previous 3 rows (performance optimization)
+          show_normal = st.session_state.get("show_normal_rows", True)
           if not show_normal:
-              if day_idx == 0:
-                  # First row is the selected row
-                  selected_row_data = row_data.copy()
-                  selected_row_data['date_stamp'] = f"Selected: {result['date_stamp']}"
-              elif day_idx <= 3:
-                  # Next 3 rows are previous rows
-                  previous_rows_data.append(row_data)
-          else:
-              # Normal mode: add all rows
-              data_frames.append(row_data)
+              # Process first 4 days: selected day (index 0) + 3 previous days (index 1,2,3)
+              last_weekdays_with_previous = last_weekdays_with_previous[:4]
           
-          daily_progress.progress(int((day_idx + 1) / total_days * 100))
-      daily_progress.empty()
-      
-      # Build final DataFrame based on mode
-      if not show_normal:
-          # Build structured table: Selected row, 3 previous rows, Average of previous 3
-          if selected_row_data:
-              data_frames.append(selected_row_data)
-          if previous_rows_data:
-              data_frames.extend(previous_rows_data)
-              # Calculate average only from previous 3 rows
-              previous_df = pd.DataFrame(previous_rows_data)
-              averages = previous_df.mean(numeric_only=True)
-              averages_dict = averages.to_dict()
-              averages_dict['date_stamp'] = 'Average (Previous 3 Rows)'
-              data_frames.append(averages_dict)
-      
-      daily_df = pd.DataFrame(data_frames)
-      
-      # For normal mode, calculate averages for all rows
-      if show_normal:
-          averages = daily_df.mean(numeric_only=True)
-          averages['date_stamp'] = 'Average'
-          daily_df = pd.concat([daily_df, averages.to_frame().T], ignore_index=True)
+          selected_row_data = None
+          previous_rows_data = []
+          daily_progress = st.progress(0)
+          total_days = len(last_weekdays_with_previous)
+          for day_idx, (current, previous) in enumerate(last_weekdays_with_previous):
+              result = inputs_final(ts,current,'day',"1d")
+              high_low_result = get_zerodha_data(previous ,current, selected_ticker_key, "day")
+              #print(high_low_result)
+              high = high_low_result.iloc[0,2] #get high from df
+              low = high_low_result.iloc[0,3] #get low from df
+                
+              # Check if High/Low columns should be calculated (performance optimization)
+              show_high_low = st.session_state.get("show_high_low_columns", True)
+              
+              # Pre-calculate common values only if needed
+              error_val = float(result['error_value'])
+              high_val = float(high)
+              low_val = float(low)
+              
+              # Calculate base values (always needed for Uptrend/Downtrend)
+              uptrend_base = high_val + (error_val * 0.33801)
+              downtrend_base = low_val - (error_val * 0.36002)
+              
+              # Base data dictionary
+              row_data = {
+                  'date_stamp' : result['date_stamp'],
+                  #'pressure_value' : result['pressure_value'],
+                  'error_value'  : result['error_value'],
+                  'high' : high,
+                  'low' : low,
+                  'Uptrend'  : uptrend_base,
+                  'Downtrend'  : downtrend_base,
+                  #'Open' : result['Open']
+              }
+              
+              # Only calculate High 1-3 and Low 1-3 when enabled (saves processing time)
+              if show_high_low:
+                  # Pre-calculate multipliers for efficiency
+                  error_618 = error_val * 0.618
+                  error_786 = error_val * 0.786
+                  error_full = error_val
+                  
+                  row_data.update({
+                      'High 1': uptrend_base + error_618,
+                      'High 2': uptrend_base + error_786,
+                      'High 3': uptrend_base + error_full,
+                      'Low 1': downtrend_base - error_618,
+                      'Low 2': downtrend_base - error_786,
+                      'Low 3': downtrend_base - error_full
+                  })
+              
+              # Separate selected row from previous rows when not showing normal
+              if not show_normal:
+                  if day_idx == 0:
+                      # First row is the selected row
+                      selected_row_data = row_data.copy()
+                      selected_row_data['date_stamp'] = f"Selected: {result['date_stamp']}"
+                  elif day_idx <= 3:
+                      # Next 3 rows are previous rows
+                      previous_rows_data.append(row_data)
+              else:
+                  # Normal mode: add all rows
+                  data_frames.append(row_data)
+              
+              daily_progress.progress(int((day_idx + 1) / total_days * 100))
+          daily_progress.empty()
+          
+          # Build final DataFrame based on mode
+          if not show_normal:
+              # Build structured table: Selected row, 3 previous rows, Average of previous 3
+              if selected_row_data:
+                  data_frames.append(selected_row_data)
+              if previous_rows_data:
+                  data_frames.extend(previous_rows_data)
+                  # Calculate average only from previous 3 rows
+                  previous_df = pd.DataFrame(previous_rows_data)
+                  averages = previous_df.mean(numeric_only=True)
+                  averages_dict = averages.to_dict()
+                  averages_dict['date_stamp'] = 'Average (Previous 3 Rows)'
+                  data_frames.append(averages_dict)
+          
+          daily_df = pd.DataFrame(data_frames)
+          
+          # For normal mode, calculate averages for all rows
+          if show_normal:
+              averages = daily_df.mean(numeric_only=True)
+              averages['date_stamp'] = 'Average'
+              daily_df = pd.concat([daily_df, averages.to_frame().T], ignore_index=True)
 
-      st.markdown(f'<div class="govt-card">{daily_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
+          st.markdown(f'<div class="govt-card">{daily_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
       ######################################
       ########### WEEKLY ##############
-      st.info("📊 Processing Weekly data...")
-      data_frames=[]
-      st.markdown('<div class="section-heading">Weekly Analysis</div>', unsafe_allow_html=True)
+      if st.session_state.get("show_weekly", True):
+          st.info("📊 Processing Weekly data...")
+          data_frames=[]
+          st.markdown('<div class="section-heading">Weekly Analysis</div>', unsafe_allow_html=True)
 
-      with st.spinner("Fetching weekly historical data..."):
-        last_100_days_data = get_zerodha_data(curr_datetime - timedelta(days=100) ,curr_datetime, selected_ticker_key, "week")
+          with st.spinner("Fetching weekly historical data..."):
+            last_100_days_data = get_zerodha_data(curr_datetime - timedelta(days=100) ,curr_datetime, selected_ticker_key, "week")
 
-      # Sort by datetime to ensure order
-      last_100_days_data = last_100_days_data.sort_values('Datetime')
+          # Sort by datetime to ensure order
+          last_100_days_data = last_100_days_data.sort_values('Datetime')
 
-      # Fetch the first available day of each week in the data
-      last_100_days_data['week'] = last_100_days_data['Datetime'].dt.isocalendar().week  # Add week number
-      last_100_days_data['year'] = last_100_days_data['Datetime'].dt.year               # Add year
-      first_working_days_of_week = last_100_days_data.groupby(['year', 'week']).agg({
-          'Datetime': 'first',  # Get the first date in the week
-          'High': 'max',        # Get the maximum value of 'High' column
-          'Low': 'min',         # Get the minimum value of 'Low' column
-          'Open' : 'first'
-      }).reset_index()
+          # Fetch the first available day of each week in the data
+          last_100_days_data['week'] = last_100_days_data['Datetime'].dt.isocalendar().week  # Add week number
+          last_100_days_data['year'] = last_100_days_data['Datetime'].dt.year               # Add year
+          first_working_days_of_week = last_100_days_data.groupby(['year', 'week']).agg({
+              'Datetime': 'first',  # Get the first date in the week
+              'High': 'max',        # Get the maximum value of 'High' column
+              'Low': 'min',         # Get the minimum value of 'Low' column
+              'Open' : 'first'
+          }).reset_index()
 
-      last_7_working_days = first_working_days_of_week.tail(7).iloc[::-1]
-      last_7_high_low_days = first_working_days_of_week.iloc[:-1].tail(8).iloc[::-1]
-      last_7_working_days = last_7_working_days.reset_index(drop=True)
-      last_7_high_low_days = last_7_high_low_days.reset_index(drop=True)
+          last_7_working_days = first_working_days_of_week.tail(7).iloc[::-1]
+          last_7_high_low_days = first_working_days_of_week.iloc[:-1].tail(8).iloc[::-1]
+          last_7_working_days = last_7_working_days.reset_index(drop=True)
+          last_7_high_low_days = last_7_high_low_days.reset_index(drop=True)
 
-      # Check if we should show only previous 3 rows (performance optimization)
-      show_normal = st.session_state.get("show_normal_rows", True)
-      if not show_normal:
-          # Process first 4 weeks: selected week (index 0) + 3 previous weeks (index 1,2,3)
-          last_7_working_days = last_7_working_days.head(4)
-          last_7_high_low_days = last_7_high_low_days.head(4)
-
-      selected_row_data = None
-      previous_rows_data = []
-      weekly_progress = st.progress(0)
-      total_weeks = len(last_7_working_days)
-      for index, work_day in enumerate(last_7_working_days.iterrows()):
-          work_day = work_day[1]  # Get the Series from tuple
-          result = inputs_final(ts,work_day['Datetime'],'day',"1wk")
-          
-          #print(high_low_result)
-          high = last_7_high_low_days['High'][index] #get high from df
-          low = last_7_high_low_days['Low'][index] #get low from df
-            
-          # Check if High/Low columns should be calculated (performance optimization)
-          show_high_low = st.session_state.get("show_high_low_columns", True)
-          
-          # Pre-calculate common values only if needed
-          error_val = float(result['error_value'])
-          high_val = float(high)
-          low_val = float(low)
-          
-          # Calculate base values (always needed for Uptrend/Downtrend)
-          uptrend_base = high_val + (error_val * 0.33801)
-          downtrend_base = low_val - (error_val * 0.36002)
-          
-          # Base data dictionary
-          row_data = {
-              'date_stamp' : result['date_stamp'],
-              #'pressure_value' : result['pressure_value'],
-              'error_value'  : result['error_value'],
-              'high' : high,
-              'low' : low,
-              'Uptrend'  : uptrend_base,
-              'Downtrend'  : downtrend_base,
-              #'Open' : result['Open']
-          }
-          
-          # Only calculate High 1-3 and Low 1-3 when enabled (saves processing time)
-          if show_high_low:
-              # Pre-calculate multipliers for efficiency
-              error_618 = error_val * 0.618
-              error_786 = error_val * 0.786
-              error_full = error_val
-              
-              row_data.update({
-                  'High 1': uptrend_base + error_618,
-                  'High 2': uptrend_base + error_786,
-                  'High 3': uptrend_base + error_full,
-                  'Low 1': downtrend_base - error_618,
-                  'Low 2': downtrend_base - error_786,
-                  'Low 3': downtrend_base - error_full
-              })
-          
-          # Separate selected row from previous rows when not showing normal
+          # Check if we should show only previous 3 rows (performance optimization)
+          show_normal = st.session_state.get("show_normal_rows", True)
           if not show_normal:
-              if index == 0:
-                  # First row is the selected row
-                  selected_row_data = row_data.copy()
-                  selected_row_data['date_stamp'] = f"Selected: {result['date_stamp']}"
-              elif index <= 3:
-                  # Next 3 rows are previous rows
-                  previous_rows_data.append(row_data)
-          else:
-              # Normal mode: add all rows
-              data_frames.append(row_data)
-          
-          weekly_progress.progress(int((index + 1) / total_weeks * 100))
-      weekly_progress.empty()
-      
-      # Build final DataFrame based on mode
-      if not show_normal:
-          # Build structured table: Selected row, 3 previous rows, Average of previous 3
-          if selected_row_data:
-              data_frames.append(selected_row_data)
-          if previous_rows_data:
-              data_frames.extend(previous_rows_data)
-              # Calculate average only from previous 3 rows
-              previous_df = pd.DataFrame(previous_rows_data)
-              averages = previous_df.mean(numeric_only=True)
-              averages_dict = averages.to_dict()
-              averages_dict['date_stamp'] = 'Average (Previous 3 Rows)'
-              data_frames.append(averages_dict)
-      
-      weekly_df = pd.DataFrame(data_frames)
-      
-      # For normal mode, calculate averages for all rows
-      if show_normal:
-          averages = weekly_df.mean(numeric_only=True)
-          averages['date_stamp'] = 'Average'
-          weekly_df = pd.concat([weekly_df, averages.to_frame().T], ignore_index=True)
+              # Process first 4 weeks: selected week (index 0) + 3 previous weeks (index 1,2,3)
+              last_7_working_days = last_7_working_days.head(4)
+              last_7_high_low_days = last_7_high_low_days.head(4)
 
-      st.markdown(f'<div class="govt-card">{weekly_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
+          selected_row_data = None
+          previous_rows_data = []
+          weekly_progress = st.progress(0)
+          total_weeks = len(last_7_working_days)
+          for index, work_day in enumerate(last_7_working_days.iterrows()):
+              work_day = work_day[1]  # Get the Series from tuple
+              result = inputs_final(ts,work_day['Datetime'],'day',"1wk")
+              
+              #print(high_low_result)
+              high = last_7_high_low_days['High'][index] #get high from df
+              low = last_7_high_low_days['Low'][index] #get low from df
+                
+              # Check if High/Low columns should be calculated (performance optimization)
+              show_high_low = st.session_state.get("show_high_low_columns", True)
+              
+              # Pre-calculate common values only if needed
+              error_val = float(result['error_value'])
+              high_val = float(high)
+              low_val = float(low)
+              
+              # Calculate base values (always needed for Uptrend/Downtrend)
+              uptrend_base = high_val + (error_val * 0.33801)
+              downtrend_base = low_val - (error_val * 0.36002)
+              
+              # Base data dictionary
+              row_data = {
+                  'date_stamp' : result['date_stamp'],
+                  #'pressure_value' : result['pressure_value'],
+                  'error_value'  : result['error_value'],
+                  'high' : high,
+                  'low' : low,
+                  'Uptrend'  : uptrend_base,
+                  'Downtrend'  : downtrend_base,
+                  #'Open' : result['Open']
+              }
+              
+              # Only calculate High 1-3 and Low 1-3 when enabled (saves processing time)
+              if show_high_low:
+                  # Pre-calculate multipliers for efficiency
+                  error_618 = error_val * 0.618
+                  error_786 = error_val * 0.786
+                  error_full = error_val
+                  
+                  row_data.update({
+                      'High 1': uptrend_base + error_618,
+                      'High 2': uptrend_base + error_786,
+                      'High 3': uptrend_base + error_full,
+                      'Low 1': downtrend_base - error_618,
+                      'Low 2': downtrend_base - error_786,
+                      'Low 3': downtrend_base - error_full
+                  })
+              
+              # Separate selected row from previous rows when not showing normal
+              if not show_normal:
+                  if index == 0:
+                      # First row is the selected row
+                      selected_row_data = row_data.copy()
+                      selected_row_data['date_stamp'] = f"Selected: {result['date_stamp']}"
+                  elif index <= 3:
+                      # Next 3 rows are previous rows
+                      previous_rows_data.append(row_data)
+              else:
+                  # Normal mode: add all rows
+                  data_frames.append(row_data)
+              
+              weekly_progress.progress(int((index + 1) / total_weeks * 100))
+          weekly_progress.empty()
+          
+          # Build final DataFrame based on mode
+          if not show_normal:
+              # Build structured table: Selected row, 3 previous rows, Average of previous 3
+              if selected_row_data:
+                  data_frames.append(selected_row_data)
+              if previous_rows_data:
+                  data_frames.extend(previous_rows_data)
+                  # Calculate average only from previous 3 rows
+                  previous_df = pd.DataFrame(previous_rows_data)
+                  averages = previous_df.mean(numeric_only=True)
+                  averages_dict = averages.to_dict()
+                  averages_dict['date_stamp'] = 'Average (Previous 3 Rows)'
+                  data_frames.append(averages_dict)
+          
+          weekly_df = pd.DataFrame(data_frames)
+          
+          # For normal mode, calculate averages for all rows
+          if show_normal:
+              averages = weekly_df.mean(numeric_only=True)
+              averages['date_stamp'] = 'Average'
+              weekly_df = pd.concat([weekly_df, averages.to_frame().T], ignore_index=True)
+
+          st.markdown(f'<div class="govt-card">{weekly_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
       # ######################################
       ########### MONTHLY ##############
-      st.info("📊 Processing Monthly data...")
-      data_frames=[]
-      st.markdown('<div class="section-heading">Monthly Analysis</div>', unsafe_allow_html=True)
+      if st.session_state.get("show_monthly", True):
+          st.info("📊 Processing Monthly data...")
+          data_frames=[]
+          st.markdown('<div class="section-heading">Monthly Analysis</div>', unsafe_allow_html=True)
 
-      ##repeat logic in inputs_final also
-      st_date = curr_datetime-timedelta(days=6000) #1mo =6000
-      ed_date = curr_datetime+timedelta(days=1)
-      current_start_date = st_date
-      all_data = []
-      monthly_fetch_progress = st.progress(0)
-      estimated_iterations = 60  # Rough estimate
-      iteration_count = 0
-      while current_start_date < ed_date:
-          # Calculate the end date for the current slice (up to slice_days)
-          current_end_date = current_start_date + timedelta(days=100)
-                    
-          # Ensure the current slice does not go beyond the original end date
-          if current_end_date > ed_date:
-              current_end_date = ed_date
-          
-          # Process the current slice of data
-          mid_data = get_zerodha_data(current_start_date,current_end_date,selected_ticker_key, "day")
-          all_data.append(mid_data)
-          iteration_count += 1
-          if iteration_count <= estimated_iterations:
-              monthly_fetch_progress.progress(min(int(iteration_count / estimated_iterations * 50), 50))
-          
-          # Move to the next slice
-          current_start_date = current_end_date + timedelta(days=1)
-
-      monthly_fetch_progress.progress(50)
-      data = pd.concat(all_data, ignore_index=True)
-
-      # Add 'Year' and 'Month' columns for grouping
-      data['Year'] = data['Datetime'].dt.year
-      data['Month'] = data['Datetime'].dt.month
-      data['Weekday'] = data['Datetime'].dt.weekday  # Monday=0, Sunday=6
-
-      # Filter for weekdays (Monday to Friday)
-      data = data[data['Weekday'] < 5]
-
-      # Group by year and month, and get the first available weekday
-      data = data.groupby(['Year', 'Month']).agg({
-                'Datetime': 'first',  # Get the first date in the week
-                'High': 'max',        # Get the maximum value of 'High' column
-                'Low': 'min',         # Get the minimum value of 'Low' column
-            }).reset_index()
-
-      # Keep only the relevant columns
-      data = data[['Datetime' ,'High', 'Low']]
-            ##repeat logic in inputs_final also
-
-      last_7_working_months = data.tail(7).iloc[::-1]
-      last_7_high_low_month_days = data.iloc[:-1].tail(8).iloc[::-1]
-      last_7_working_months = last_7_working_months.reset_index(drop=True)
-      last_7_high_low_month_days = last_7_high_low_month_days.reset_index(drop=True)
-
-      # Check if we should show only previous 3 rows (performance optimization)
-      show_normal = st.session_state.get("show_normal_rows", True)
-      if not show_normal:
-          # Process first 4 months: selected month (index 0) + 3 previous months (index 1,2,3)
-          last_7_working_months = last_7_working_months.head(4)
-          last_7_high_low_month_days = last_7_high_low_month_days.head(4)
-
-      selected_row_data = None
-      previous_rows_data = []
-      # Print the results
-      monthly_progress = st.progress(50)
-      total_months = len(last_7_working_months)
-      for index, work_day in enumerate(last_7_working_months.iterrows()):
-          work_day = work_day[1]  # Get the Series from tuple
-          
-          result = inputs_final(ts,work_day['Datetime'],'day',"1mo")
-          
-          #print(high_low_result)
-          high = last_7_high_low_month_days['High'][index] #get high from df
-          low = last_7_high_low_month_days['Low'][index] #get low from df
-
-          # Check if High/Low columns should be calculated (performance optimization)
-          show_high_low = st.session_state.get("show_high_low_columns", True)
-          
-          # Pre-calculate common values only if needed
-          error_val = float(result['error_value'])
-          high_val = float(high)
-          low_val = float(low)
-          
-          # Calculate base values (always needed for Uptrend/Downtrend)
-          uptrend_base = high_val + (error_val * 0.33801)
-          downtrend_base = low_val - (error_val * 0.36002)
-          
-          # Base data dictionary
-          row_data = {
-              'date_stamp' : result['date_stamp'],
-              #'pressure_value' : result['pressure_value'],
-              'error_value'  : result['error_value'],
-              'high' : high,
-              'low' : low,
-              'Uptrend'  : uptrend_base,
-              'Downtrend'  : downtrend_base,
-              #'Open' : result['Open']
-          }
-          
-          # Only calculate High 1-3 and Low 1-3 when enabled (saves processing time)
-          if show_high_low:
-              # Pre-calculate multipliers for efficiency
-              error_618 = error_val * 0.618
-              error_786 = error_val * 0.786
-              error_full = error_val
+          ##repeat logic in inputs_final also
+          st_date = curr_datetime-timedelta(days=6000) #1mo =6000
+          ed_date = curr_datetime+timedelta(days=1)
+          current_start_date = st_date
+          all_data = []
+          monthly_fetch_progress = st.progress(0)
+          estimated_iterations = 60  # Rough estimate
+          iteration_count = 0
+          while current_start_date < ed_date:
+              # Calculate the end date for the current slice (up to slice_days)
+              current_end_date = current_start_date + timedelta(days=100)
+                        
+              # Ensure the current slice does not go beyond the original end date
+              if current_end_date > ed_date:
+                  current_end_date = ed_date
               
-              row_data.update({
-                  'High 1': uptrend_base + error_618,
-                  'High 2': uptrend_base + error_786,
-                  'High 3': uptrend_base + error_full,
-                  'Low 1': downtrend_base - error_618,
-                  'Low 2': downtrend_base - error_786,
-                  'Low 3': downtrend_base - error_full
-              })
-          
-          # Separate selected row from previous rows when not showing normal
-          if not show_normal:
-              if index == 0:
-                  # First row is the selected row
-                  selected_row_data = row_data.copy()
-                  selected_row_data['date_stamp'] = f"Selected: {result['date_stamp']}"
-              elif index <= 3:
-                  # Next 3 rows are previous rows
-                  previous_rows_data.append(row_data)
-          else:
-              # Normal mode: add all rows
-              data_frames.append(row_data)
-          
-          monthly_progress.progress(50 + int((index + 1) / total_months * 50))
-      monthly_progress.empty()
-      
-      # Build final DataFrame based on mode
-      if not show_normal:
-          # Build structured table: Selected row, 3 previous rows, Average of previous 3
-          if selected_row_data:
-              data_frames.append(selected_row_data)
-          if previous_rows_data:
-              data_frames.extend(previous_rows_data)
-              # Calculate average only from previous 3 rows
-              previous_df = pd.DataFrame(previous_rows_data)
-              averages = previous_df.mean(numeric_only=True)
-              averages_dict = averages.to_dict()
-              averages_dict['date_stamp'] = 'Average (Previous 3 Rows)'
-              data_frames.append(averages_dict)
-      
-      monthly_df = pd.DataFrame(data_frames)
-      
-      # For normal mode, calculate averages for all rows
-      if show_normal:
-          averages = monthly_df.mean(numeric_only=True)
-          averages['date_stamp'] = 'Average'
-          monthly_df = pd.concat([monthly_df, averages.to_frame().T], ignore_index=True)
+              # Process the current slice of data
+              mid_data = get_zerodha_data(current_start_date,current_end_date,selected_ticker_key, "day")
+              all_data.append(mid_data)
+              iteration_count += 1
+              if iteration_count <= estimated_iterations:
+                  monthly_fetch_progress.progress(min(int(iteration_count / estimated_iterations * 50), 50))
+              
+              # Move to the next slice
+              current_start_date = current_end_date + timedelta(days=1)
 
-      st.markdown(f'<div class="govt-card">{monthly_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
+          monthly_fetch_progress.progress(50)
+          data = pd.concat(all_data, ignore_index=True)
+
+          # Add 'Year' and 'Month' columns for grouping
+          data['Year'] = data['Datetime'].dt.year
+          data['Month'] = data['Datetime'].dt.month
+          data['Weekday'] = data['Datetime'].dt.weekday  # Monday=0, Sunday=6
+
+          # Filter for weekdays (Monday to Friday)
+          data = data[data['Weekday'] < 5]
+
+          # Group by year and month, and get the first available weekday
+          data = data.groupby(['Year', 'Month']).agg({
+                    'Datetime': 'first',  # Get the first date in the week
+                    'High': 'max',        # Get the maximum value of 'High' column
+                    'Low': 'min',         # Get the minimum value of 'Low' column
+                }).reset_index()
+
+          # Keep only the relevant columns
+          data = data[['Datetime' ,'High', 'Low']]
+                ##repeat logic in inputs_final also
+
+          last_7_working_months = data.tail(7).iloc[::-1]
+          last_7_high_low_month_days = data.iloc[:-1].tail(8).iloc[::-1]
+          last_7_working_months = last_7_working_months.reset_index(drop=True)
+          last_7_high_low_month_days = last_7_high_low_month_days.reset_index(drop=True)
+
+          # Check if we should show only previous 3 rows (performance optimization)
+          show_normal = st.session_state.get("show_normal_rows", True)
+          if not show_normal:
+              # Process first 4 months: selected month (index 0) + 3 previous months (index 1,2,3)
+              last_7_working_months = last_7_working_months.head(4)
+              last_7_high_low_month_days = last_7_high_low_month_days.head(4)
+
+          selected_row_data = None
+          previous_rows_data = []
+          # Print the results
+          monthly_progress = st.progress(50)
+          total_months = len(last_7_working_months)
+          for index, work_day in enumerate(last_7_working_months.iterrows()):
+              work_day = work_day[1]  # Get the Series from tuple
+              
+              result = inputs_final(ts,work_day['Datetime'],'day',"1mo")
+              
+              #print(high_low_result)
+              high = last_7_high_low_month_days['High'][index] #get high from df
+              low = last_7_high_low_month_days['Low'][index] #get low from df
+
+              # Check if High/Low columns should be calculated (performance optimization)
+              show_high_low = st.session_state.get("show_high_low_columns", True)
+              
+              # Pre-calculate common values only if needed
+              error_val = float(result['error_value'])
+              high_val = float(high)
+              low_val = float(low)
+              
+              # Calculate base values (always needed for Uptrend/Downtrend)
+              uptrend_base = high_val + (error_val * 0.33801)
+              downtrend_base = low_val - (error_val * 0.36002)
+              
+              # Base data dictionary
+              row_data = {
+                  'date_stamp' : result['date_stamp'],
+                  #'pressure_value' : result['pressure_value'],
+                  'error_value'  : result['error_value'],
+                  'high' : high,
+                  'low' : low,
+                  'Uptrend'  : uptrend_base,
+                  'Downtrend'  : downtrend_base,
+                  #'Open' : result['Open']
+              }
+              
+              # Only calculate High 1-3 and Low 1-3 when enabled (saves processing time)
+              if show_high_low:
+                  # Pre-calculate multipliers for efficiency
+                  error_618 = error_val * 0.618
+                  error_786 = error_val * 0.786
+                  error_full = error_val
+                  
+                  row_data.update({
+                      'High 1': uptrend_base + error_618,
+                      'High 2': uptrend_base + error_786,
+                      'High 3': uptrend_base + error_full,
+                      'Low 1': downtrend_base - error_618,
+                      'Low 2': downtrend_base - error_786,
+                      'Low 3': downtrend_base - error_full
+                  })
+              
+              # Separate selected row from previous rows when not showing normal
+              if not show_normal:
+                  if index == 0:
+                      # First row is the selected row
+                      selected_row_data = row_data.copy()
+                      selected_row_data['date_stamp'] = f"Selected: {result['date_stamp']}"
+                  elif index <= 3:
+                      # Next 3 rows are previous rows
+                      previous_rows_data.append(row_data)
+              else:
+                  # Normal mode: add all rows
+                  data_frames.append(row_data)
+              
+              monthly_progress.progress(50 + int((index + 1) / total_months * 50))
+          monthly_progress.empty()
+          
+          # Build final DataFrame based on mode
+          if not show_normal:
+              # Build structured table: Selected row, 3 previous rows, Average of previous 3
+              if selected_row_data:
+                  data_frames.append(selected_row_data)
+              if previous_rows_data:
+                  data_frames.extend(previous_rows_data)
+                  # Calculate average only from previous 3 rows
+                  previous_df = pd.DataFrame(previous_rows_data)
+                  averages = previous_df.mean(numeric_only=True)
+                  averages_dict = averages.to_dict()
+                  averages_dict['date_stamp'] = 'Average (Previous 3 Rows)'
+                  data_frames.append(averages_dict)
+          
+          monthly_df = pd.DataFrame(data_frames)
+          
+          # For normal mode, calculate averages for all rows
+          if show_normal:
+              averages = monthly_df.mean(numeric_only=True)
+              averages['date_stamp'] = 'Average'
+              monthly_df = pd.concat([monthly_df, averages.to_frame().T], ignore_index=True)
+
+          st.markdown(f'<div class="govt-card">{monthly_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
       ######################################
   else:
       st.markdown('<div class="govt-card"><h3 style="color:#E9C46A; text-align:center;">⚠️ Stock Market Closed</h3><p style="text-align:center; font-size:16px;">Stock market is closed on weekends. Please refer to the history page for previous data.</p></div>', unsafe_allow_html=True)     
 
 
-  # Get the last row of each DataFrame
-  last_rows = [df.tail(1) for df in [hourly_df,daily_df,weekly_df,monthly_df]] #daily_df
+  # Get the last row of each DataFrame (only include non-empty DataFrames)
+  last_rows = [df.tail(1) for df in [hourly_df,daily_df,weekly_df,monthly_df] if not df.empty]
   # Combine them into a new DataFrame
-  averages_df = pd.concat(last_rows, ignore_index=True)
-  # Rename specific columns
-  averages_df = averages_df.rename(columns={'high': 'resistence', 'low': 'support'})
-  st.markdown('<div class="section-heading">Summary Averages</div>', unsafe_allow_html=True)
-  st.markdown(f'<div class="govt-card">{averages_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
+  if last_rows:
+      averages_df = pd.concat(last_rows, ignore_index=True)
+      # Rename specific columns
+      averages_df = averages_df.rename(columns={'high': 'resistence', 'low': 'support'})
+      st.markdown('<div class="section-heading">Summary Averages</div>', unsafe_allow_html=True)
+      st.markdown(f'<div class="govt-card">{averages_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
+  else:
+      averages_df = pd.DataFrame()
 
-  # Concatenate all DataFrames into one
-  combined_df = pd.concat([hourly_df,daily_df,weekly_df,monthly_df, averages_df],ignore_index=True) #daily_df
+  # Concatenate all DataFrames into one (only include non-empty DataFrames)
+  dataframes_to_concat = [df for df in [hourly_df,daily_df,weekly_df,monthly_df, averages_df] if not df.empty]
+  if dataframes_to_concat:
+      combined_df = pd.concat(dataframes_to_concat, ignore_index=True)
+  else:
+      combined_df = pd.DataFrame()
   return combined_df
   
 #Add a button
