@@ -1714,6 +1714,16 @@ show_normal_rows = st.sidebar.toggle(
 )
 st.session_state.show_normal_rows = show_normal_rows
 
+# Global toggle for showing normal rows or only average
+st.sidebar.markdown("### Display Mode")
+show_table_rows = st.sidebar.toggle(
+    "Show Table Rows",
+    value=st.session_state.get("show_table_rows", True),
+    key="show_table_rows_toggle",
+    help="Enable: Show all rows + average. Disable: Show only average row"
+)
+st.session_state.show_table_rows = show_table_rows
+
 # Checkboxes for Analysis Sections
 st.sidebar.markdown("### Analysis Sections")
 show_hourly = st.sidebar.checkbox(
@@ -3643,14 +3653,22 @@ def generate_all_predictions(curr_datetime):
           use_new_time_slot = st.session_state.get("use_new_time_slot", False)
           
           if use_new_time_slot:
-              # New time slot feature: show all rows and their average
+              # New time slot feature: show all rows and their average, or only average
               # All rows are already in data_frames from the loop
               hourly_df = pd.DataFrame(data_frames)
               # Calculate average of all rows
               if not hourly_df.empty:
                   averages = hourly_df.mean(numeric_only=True)
                   averages['date_stamp'] = 'Average'
-                  hourly_df = pd.concat([hourly_df, averages.to_frame().T], ignore_index=True)
+                  
+                  # Check global toggle for showing rows or only average
+                  show_table_rows = st.session_state.get("show_table_rows", True)
+                  if show_table_rows:
+                      # Show all rows + average
+                      hourly_df = pd.concat([hourly_df, averages.to_frame().T], ignore_index=True)
+                  else:
+                      # Show only average row
+                      hourly_df = averages.to_frame().T
           elif not show_normal:
               # Build structured table: Selected row, 3 previous rows, Average of previous 3
               if selected_row_data:
@@ -3666,6 +3684,14 @@ def generate_all_predictions(curr_datetime):
               
               # Concatenate all DataFrames
               hourly_df = pd.DataFrame(data_frames)
+              
+              # Check global toggle for showing rows or only average
+              show_table_rows = st.session_state.get("show_table_rows", True)
+              if not show_table_rows and not hourly_df.empty:
+                  # Show only average row (calculate from all rows in hourly_df)
+                  averages = hourly_df.mean(numeric_only=True)
+                  averages['date_stamp'] = 'Average'
+                  hourly_df = averages.to_frame().T
           else:
               # Normal mode: add all rows
               # Concatenate all DataFrames
@@ -3675,7 +3701,15 @@ def generate_all_predictions(curr_datetime):
               if not hourly_df.empty:
                   averages = hourly_df.mean(numeric_only=True)
                   averages['date_stamp'] = 'Average'
-                  hourly_df = pd.concat([hourly_df, averages.to_frame().T], ignore_index=True)
+                  
+                  # Check global toggle for showing rows or only average
+                  show_table_rows = st.session_state.get("show_table_rows", True)
+                  if show_table_rows:
+                      # Show all rows + average
+                      hourly_df = pd.concat([hourly_df, averages.to_frame().T], ignore_index=True)
+                  else:
+                      # Show only average row
+                      hourly_df = averages.to_frame().T
 
           st.markdown('<div class="section-heading">Hourly Analysis</div>', unsafe_allow_html=True)
           st.markdown(f'<div class="govt-card">{hourly_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
@@ -3778,11 +3812,28 @@ def generate_all_predictions(curr_datetime):
           
           daily_df = pd.DataFrame(data_frames)
           
-          # For normal mode, calculate averages for all rows
-          if show_normal:
-              averages = daily_df.mean(numeric_only=True)
-              averages['date_stamp'] = 'Average'
-              daily_df = pd.concat([daily_df, averages.to_frame().T], ignore_index=True)
+          # Check global toggle for showing rows or only average
+          show_table_rows = st.session_state.get("show_table_rows", True)
+          
+          if not show_normal:
+              # For not show_normal mode, check if we should show only average
+              if not show_table_rows and not daily_df.empty:
+                  # Show only average row (calculate from all rows in daily_df)
+                  averages = daily_df.mean(numeric_only=True)
+                  averages['date_stamp'] = 'Average'
+                  daily_df = averages.to_frame().T
+          else:
+              # For normal mode, calculate averages for all rows
+              if not daily_df.empty:
+                  averages = daily_df.mean(numeric_only=True)
+                  averages['date_stamp'] = 'Average'
+                  
+                  if show_table_rows:
+                      # Show all rows + average
+                      daily_df = pd.concat([daily_df, averages.to_frame().T], ignore_index=True)
+                  else:
+                      # Show only average row
+                      daily_df = averages.to_frame().T
 
           st.markdown(f'<div class="govt-card">{daily_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
       ######################################
@@ -3904,11 +3955,28 @@ def generate_all_predictions(curr_datetime):
           
           weekly_df = pd.DataFrame(data_frames)
           
-          # For normal mode, calculate averages for all rows
-          if show_normal:
-              averages = weekly_df.mean(numeric_only=True)
-              averages['date_stamp'] = 'Average'
-              weekly_df = pd.concat([weekly_df, averages.to_frame().T], ignore_index=True)
+          # Check global toggle for showing rows or only average
+          show_table_rows = st.session_state.get("show_table_rows", True)
+          
+          if not show_normal:
+              # For not show_normal mode, check if we should show only average
+              if not show_table_rows and not weekly_df.empty:
+                  # Show only average row (calculate from all rows in weekly_df)
+                  averages = weekly_df.mean(numeric_only=True)
+                  averages['date_stamp'] = 'Average'
+                  weekly_df = averages.to_frame().T
+          else:
+              # For normal mode, calculate averages for all rows
+              if not weekly_df.empty:
+                  averages = weekly_df.mean(numeric_only=True)
+                  averages['date_stamp'] = 'Average'
+                  
+                  if show_table_rows:
+                      # Show all rows + average
+                      weekly_df = pd.concat([weekly_df, averages.to_frame().T], ignore_index=True)
+                  else:
+                      # Show only average row
+                      weekly_df = averages.to_frame().T
 
           st.markdown(f'<div class="govt-card">{weekly_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
       # ######################################
@@ -4064,11 +4132,28 @@ def generate_all_predictions(curr_datetime):
           
           monthly_df = pd.DataFrame(data_frames)
           
-          # For normal mode, calculate averages for all rows
-          if show_normal:
-              averages = monthly_df.mean(numeric_only=True)
-              averages['date_stamp'] = 'Average'
-              monthly_df = pd.concat([monthly_df, averages.to_frame().T], ignore_index=True)
+          # Check global toggle for showing rows or only average
+          show_table_rows = st.session_state.get("show_table_rows", True)
+          
+          if not show_normal:
+              # For not show_normal mode, check if we should show only average
+              if not show_table_rows and not monthly_df.empty:
+                  # Show only average row (calculate from all rows in monthly_df)
+                  averages = monthly_df.mean(numeric_only=True)
+                  averages['date_stamp'] = 'Average'
+                  monthly_df = averages.to_frame().T
+          else:
+              # For normal mode, calculate averages for all rows
+              if not monthly_df.empty:
+                  averages = monthly_df.mean(numeric_only=True)
+                  averages['date_stamp'] = 'Average'
+                  
+                  if show_table_rows:
+                      # Show all rows + average
+                      monthly_df = pd.concat([monthly_df, averages.to_frame().T], ignore_index=True)
+                  else:
+                      # Show only average row
+                      monthly_df = averages.to_frame().T
 
           st.markdown(f'<div class="govt-card">{monthly_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
       ######################################
