@@ -1672,11 +1672,26 @@ date_selected = st.sidebar.date_input("Enter Stock date", current_datetime, key=
 
 st.markdown(f'<p style="color: var(--text-color); font-size: 16px;">Your date is: <strong>{date_selected}</strong></p>', unsafe_allow_html=True)
 
+# Toggle for new time slot feature
+use_new_time_slot = st.sidebar.toggle(
+    "Use New Time Slot Feature",
+    value=st.session_state.get("use_new_time_slot", False),
+    key="use_new_time_slot_toggle",
+    help="Enable new time slot feature with 09:15, 12:15, 15:15 options"
+)
+st.session_state.use_new_time_slot = use_new_time_slot
+
 # Define options for the radio buttons
 options = ["09:15", "10:15", "11:15", "12:15", "13:15", "14:15","15:15"]
 
-# Add a radio button group
-selected_time_slot = st.sidebar.radio("Choose hourly time slot:", options, key="time_slot_radio")
+# Add a radio button group - show old or new based on toggle
+if use_new_time_slot:
+    # New time slot options
+    new_options = ["09:15", "12:15", "15:15"]
+    selected_time_slot = st.sidebar.radio("Choose hourly time slot (New):", new_options, key="time_slot_radio_new")
+else:
+    # Original time slot options
+    selected_time_slot = st.sidebar.radio("Choose hourly time slot:", options, key="time_slot_radio")
 
 # Toggle for High/Low columns visibility
 st.sidebar.markdown("---")
@@ -3402,6 +3417,52 @@ def get_current_and_past_month_dates(input_date,n):
         month_dates.append((start_date, end_date))
 
     return month_dates
+# Function to generate time slots for new feature
+def get_new_time_slot_datetimes(date_str, selected_time):
+    """
+    Generate datetime slots for new time slot feature (all from previous day only):
+    - 09:15: previous day's 12:15, 13:15, 14:15, 15:15, 9:15, 10:15, 11:15
+    - 12:15: previous day's 15:15, 9:15, 10:15, 11:15, 12:15, 13:15, 14:15
+    - 15:15: previous day's 9:15, 10:15, 11:15, 12:15, 13:15, 14:15, 15:15
+    """
+    date = datetime.strptime(date_str, '%Y-%m-%d')
+    result = []
+    
+    # Get previous day (skip weekends)
+    day_before = date - timedelta(days=1)
+    if day_before.weekday() >= 5:  # 5 = Saturday, 6 = Sunday
+        # Move back to the previous Friday
+        day_before = day_before - timedelta(days=(day_before.weekday() - 4))  # 4 = Friday
+    
+    if selected_time == "09:15":
+        # Previous day's 12:15, 13:15, 14:15, 15:15, 9:15, 10:15, 11:15 (all from previous day)
+        for time_str in ["12:15", "13:15", "14:15", "15:15", "09:15", "10:15", "11:15"]:
+            current_time = datetime.strptime(time_str, '%H:%M').time()
+            current_datetime = datetime.combine(day_before, current_time)
+            result.append(current_datetime.strftime('%Y-%m-%d %H:%M'))
+            
+    elif selected_time == "12:15":
+        # Previous day's 15:15, 9:15, 10:15, 11:15, 12:15, 13:15, 14:15 (all from previous day)
+        for time_str in ["15:15", "09:15", "10:15", "11:15", "12:15", "13:15", "14:15"]:
+            current_time = datetime.strptime(time_str, '%H:%M').time()
+            current_datetime = datetime.combine(day_before, current_time)
+            result.append(current_datetime.strftime('%Y-%m-%d %H:%M'))
+            
+    elif selected_time == "15:15":
+        # Previous day's 9:15, 10:15, 11:15, 12:15, 13:15, 14:15, 15:15 (all from previous day)
+        for time_str in ["09:15", "10:15", "11:15", "12:15", "13:15", "14:15", "15:15"]:
+            current_time = datetime.strptime(time_str, '%H:%M').time()
+            current_datetime = datetime.combine(day_before, current_time)
+            result.append(current_datetime.strftime('%Y-%m-%d %H:%M'))
+    else:
+        # Default to all slots (previous day)
+        for time_str in ["09:15", "10:15", "11:15", "12:15", "13:15", "14:15", "15:15"]:
+            current_time = datetime.strptime(time_str, '%H:%M').time()
+            current_datetime = datetime.combine(day_before, current_time)
+            result.append(current_datetime.strftime('%Y-%m-%d %H:%M'))
+    
+    return result
+
 # Function to generate the new time with date
 def get_datetime_with_time(date_str, selected_time, time_slots):
     # Convert the input date_str into a datetime object
@@ -3455,12 +3516,21 @@ def generate_all_predictions(curr_datetime):
           #to achieve circular loop in hourly we should change time_slot loop according to the selection
           start_datetime = curr_datetime.strftime("%Y-%m-%d")
           #print(start_datetime)
-          revised_datetime_slot_array = get_datetime_with_time(start_datetime, selected_time_slot, time_slots)
+          
+          # Check if new time slot feature is enabled
+          use_new_time_slot = st.session_state.get("use_new_time_slot", False)
+          if use_new_time_slot:
+              # Use new time slot feature
+              revised_datetime_slot_array = get_new_time_slot_datetimes(start_datetime, selected_time_slot)
+          else:
+              # Use original time slot feature
+              revised_datetime_slot_array = get_datetime_with_time(start_datetime, selected_time_slot, time_slots)
           #print(revised_datetime_slot_array)
           
           # Check if we should show only previous 3 rows (performance optimization)
+          # Skip this limitation when using new time slot feature
           show_normal = st.session_state.get("show_normal_rows", True)
-          if not show_normal:
+          if not show_normal and not use_new_time_slot:
               # Process first 4 rows: selected row (index 0) + 3 previous rows (index 1,2,3)
               revised_datetime_slot_array = revised_datetime_slot_array[:4]
           
@@ -3477,7 +3547,13 @@ def generate_all_predictions(curr_datetime):
               #print(ts,"ts")
               if ts=="09:15":
                   result = inputs_final(ts,rolling_date,'60minute','60m')
-                  high_low_result = get_zerodha_data(curr_datetime ,curr_datetime + timedelta(minutes=5), selected_ticker_key, "5minute")
+                  # For new time slot feature, use rolling_date (previous day), otherwise use curr_datetime
+                  if use_new_time_slot:
+                      # Use previous day's 5-minute data for 09:15
+                      high_low_result = get_zerodha_data(rolling_date, rolling_date + timedelta(minutes=5), selected_ticker_key, "5minute")
+                  else:
+                      # Use current datetime for original feature
+                      high_low_result = get_zerodha_data(curr_datetime ,curr_datetime + timedelta(minutes=5), selected_ticker_key, "5minute")
                   high = high_low_result.iloc[0,2] #get high from df
                   low = high_low_result.iloc[0,3] #get low from df
               else:
@@ -3502,36 +3578,53 @@ def generate_all_predictions(curr_datetime):
               uptrend_base = high_val + (error_val * 0.33801)
               downtrend_base = low_val - (error_val * 0.36002)
               
-              # Base data dictionary
-              row_data = {
-                  'date_stamp' : rolling_date,#result['date_stamp'],
-                  #'pressure_value' : result['pressure_value'],
-                  'error_value'  : result['error_value'],
-                  'high' : high,
-                  'low' : low,
-                  'Uptrend'  : uptrend_base,
-                  'Downtrend'  : downtrend_base,
-                  #'Open' : result['Open']
-              }
+              # Check if new time slot feature is enabled
+              use_new_time_slot = st.session_state.get("use_new_time_slot", False)
               
-              # Only calculate High 1-3 and Low 1-3 when enabled (saves processing time)
-              if show_high_low:
-                  # Pre-calculate multipliers for efficiency
-                  error_618 = error_val * 0.618
-                  error_786 = error_val * 0.786
-                  error_full = error_val
+              # Base data dictionary - different columns for new time slot feature
+              if use_new_time_slot:
+                  # New time slot feature: only date_stamp, error_value, Uptrend, Downtrend
+                  row_data = {
+                      'date_stamp' : rolling_date,
+                      'error_value'  : result['error_value'],
+                      'Uptrend'  : uptrend_base,
+                      'Downtrend'  : downtrend_base
+                  }
+              else:
+                  # Original feature: include all columns
+                  row_data = {
+                      'date_stamp' : rolling_date,#result['date_stamp'],
+                      #'pressure_value' : result['pressure_value'],
+                      'error_value'  : result['error_value'],
+                      'high' : high,
+                      'low' : low,
+                      'Uptrend'  : uptrend_base,
+                      'Downtrend'  : downtrend_base,
+                      #'Open' : result['Open']
+                  }
                   
-                  row_data.update({
-                      'High 1': uptrend_base + error_618,
-                      'High 2': uptrend_base + error_786,
-                      'High 3': uptrend_base + error_full,
-                      'Low 1': downtrend_base - error_618,
-                      'Low 2': downtrend_base - error_786,
-                      'Low 3': downtrend_base - error_full
-                  })
+                  # Only calculate High 1-3 and Low 1-3 when enabled (saves processing time)
+                  if show_high_low:
+                      # Pre-calculate multipliers for efficiency
+                      error_618 = error_val * 0.618
+                      error_786 = error_val * 0.786
+                      error_full = error_val
+                      
+                      row_data.update({
+                          'High 1': uptrend_base + error_618,
+                          'High 2': uptrend_base + error_786,
+                          'High 3': uptrend_base + error_full,
+                          'Low 1': downtrend_base - error_618,
+                          'Low 2': downtrend_base - error_786,
+                          'Low 3': downtrend_base - error_full
+                      })
               
-              # Separate selected row from previous rows when not showing normal
-              if not show_normal:
+              # Handle row data based on mode
+              if use_new_time_slot:
+                  # New time slot feature: add all rows directly
+                  data_frames.append(row_data)
+              elif not show_normal:
+                  # Separate selected row from previous rows when not showing normal
                   if idx == 0:
                       # First row is the selected row
                       selected_row_data = row_data.copy()
@@ -3547,7 +3640,18 @@ def generate_all_predictions(curr_datetime):
           progress_bar.empty()
           
           # Build final DataFrame based on mode
-          if not show_normal:
+          use_new_time_slot = st.session_state.get("use_new_time_slot", False)
+          
+          if use_new_time_slot:
+              # New time slot feature: show all rows and their average
+              # All rows are already in data_frames from the loop
+              hourly_df = pd.DataFrame(data_frames)
+              # Calculate average of all rows
+              if not hourly_df.empty:
+                  averages = hourly_df.mean(numeric_only=True)
+                  averages['date_stamp'] = 'Average'
+                  hourly_df = pd.concat([hourly_df, averages.to_frame().T], ignore_index=True)
+          elif not show_normal:
               # Build structured table: Selected row, 3 previous rows, Average of previous 3
               if selected_row_data:
                   data_frames.append(selected_row_data)
@@ -3559,15 +3663,19 @@ def generate_all_predictions(curr_datetime):
                   averages_dict = averages.to_dict()
                   averages_dict['date_stamp'] = 'Average (Previous 3 Rows)'
                   data_frames.append(averages_dict)
-          
-          # Concatenate all DataFrames
-          hourly_df = pd.DataFrame(data_frames)
-          
-          # For normal mode, calculate averages for all rows
-          if show_normal:
-              averages = hourly_df.mean(numeric_only=True)
-              averages['date_stamp'] = 'Average'
-              hourly_df = pd.concat([hourly_df, averages.to_frame().T], ignore_index=True)
+              
+              # Concatenate all DataFrames
+              hourly_df = pd.DataFrame(data_frames)
+          else:
+              # Normal mode: add all rows
+              # Concatenate all DataFrames
+              hourly_df = pd.DataFrame(data_frames)
+              
+              # For normal mode, calculate averages for all rows
+              if not hourly_df.empty:
+                  averages = hourly_df.mean(numeric_only=True)
+                  averages['date_stamp'] = 'Average'
+                  hourly_df = pd.concat([hourly_df, averages.to_frame().T], ignore_index=True)
 
           st.markdown('<div class="section-heading">Hourly Analysis</div>', unsafe_allow_html=True)
           st.markdown(f'<div class="govt-card">{hourly_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
