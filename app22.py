@@ -3374,10 +3374,10 @@ def get_last_weekdays_with_previous(n,curr_date):
 
 def get_previous_7_weekdays_excluding_selected(selected_date):
     """
-    Get the previous 7 weekdays excluding the selected date and skipping the immediate 3 days before it.
+    Get the previous 7 weekdays excluding the selected date and skipping the immediate 2 days before it.
     Example: If selected date is Jan 15 (Monday):
-    - Skip: Jan 15 (selected), Jan 14, Jan 13, Jan 12 (immediate 3 days)
-    - Then get: Jan 11, Jan 10, Jan 9, Jan 8, Jan 5, Jan 4, Jan 3 (7 weekdays, skipping weekends)
+    - Skip: Jan 15 (selected), Jan 14, Jan 13 (immediate 2 days)
+    - Then get: Jan 12, Jan 11, Jan 10, Jan 9, Jan 8, Jan 5, Jan 4 (7 weekdays, skipping weekends)
     """
     weekdays = []  # List to store weekdays
     previous_weekdays = []  # List to store their immediate previous weekdays
@@ -3385,8 +3385,8 @@ def get_previous_7_weekdays_excluding_selected(selected_date):
     # Start from the day before the selected date
     curr_date = selected_date - timedelta(days=1)
     
-    # Skip the immediate 3 days (regardless of weekday/weekend)
-    for _ in range(3):
+    # Skip the immediate 2 days (regardless of weekday/weekend)
+    for _ in range(2):
         curr_date -= timedelta(days=1)
     
     # Now collect 7 weekdays
@@ -3803,8 +3803,8 @@ def generate_all_predictions(curr_datetime):
           use_new_time_slot = st.session_state.get("use_new_time_slot", False)
           
           if use_new_time_slot:
-              st.markdown('<div class="section-heading">Daily Analysis - Previous 7 Days (Excluding Selected Date + 3 Days)</div>', unsafe_allow_html=True)
-              # Get previous 7 weekdays excluding selected date and skipping immediate 3 days
+              st.markdown('<div class="section-heading">Daily Analysis - Previous 7 Days (Excluding Selected Date + 2 Days)</div>', unsafe_allow_html=True)
+              # Get previous 7 weekdays excluding selected date and skipping immediate 2 days
               last_weekdays_with_previous = get_previous_7_weekdays_excluding_selected(curr_datetime)
           else:
               st.markdown('<div class="section-heading">Daily Analysis</div>', unsafe_allow_html=True)
@@ -3964,7 +3964,7 @@ def generate_all_predictions(curr_datetime):
           use_new_time_slot = st.session_state.get("use_new_time_slot", False)
           
           if use_new_time_slot:
-              st.markdown('<div class="section-heading">Weekly Analysis - Previous 7 Weeks (Excluding Selected Week + 3 Weeks)</div>', unsafe_allow_html=True)
+              st.markdown('<div class="section-heading">Weekly Analysis - Previous 7 Weeks (Excluding Selected Week + 2 Weeks)</div>', unsafe_allow_html=True)
           else:
               st.markdown('<div class="section-heading">Weekly Analysis</div>', unsafe_allow_html=True)
 
@@ -3985,11 +3985,11 @@ def generate_all_predictions(curr_datetime):
           }).reset_index()
 
           if use_new_time_slot:
-              # Exclude selected week (last week) + skip immediate 3 weeks = exclude last 4 weeks
+              # Exclude selected week (last week) + skip immediate 2 weeks = exclude last 3 weeks
               # Then get previous 7 weeks
-              last_7_working_days = first_working_days_of_week.iloc[:-4].tail(7).iloc[::-1]
+              last_7_working_days = first_working_days_of_week.iloc[:-3].tail(7).iloc[::-1]
               # For high/low, use the same weeks (7 weeks)
-              last_7_high_low_days = first_working_days_of_week.iloc[:-4].tail(7).iloc[::-1]
+              last_7_high_low_days = first_working_days_of_week.iloc[:-3].tail(7).iloc[::-1]
           else:
               # Original logic: get last 7 weeks
               last_7_working_days = first_working_days_of_week.tail(7).iloc[::-1]
