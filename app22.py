@@ -3959,7 +3959,14 @@ def generate_all_predictions(curr_datetime):
       if st.session_state.get("show_weekly", True):
           st.info("📊 Processing Weekly data...")
           data_frames=[]
-          st.markdown('<div class="section-heading">Weekly Analysis</div>', unsafe_allow_html=True)
+          
+          # Check if new time slot feature is enabled
+          use_new_time_slot = st.session_state.get("use_new_time_slot", False)
+          
+          if use_new_time_slot:
+              st.markdown('<div class="section-heading">Weekly Analysis - Previous 7 Weeks (Excluding Selected Week + 3 Weeks)</div>', unsafe_allow_html=True)
+          else:
+              st.markdown('<div class="section-heading">Weekly Analysis</div>', unsafe_allow_html=True)
 
           with st.spinner("Fetching weekly historical data..."):
             last_100_days_data = get_zerodha_data(curr_datetime - timedelta(days=100) ,curr_datetime, selected_ticker_key, "week")
@@ -3977,14 +3984,24 @@ def generate_all_predictions(curr_datetime):
               'Open' : 'first'
           }).reset_index()
 
-          last_7_working_days = first_working_days_of_week.tail(7).iloc[::-1]
-          last_7_high_low_days = first_working_days_of_week.iloc[:-1].tail(8).iloc[::-1]
+          if use_new_time_slot:
+              # Exclude selected week (last week) + skip immediate 3 weeks = exclude last 4 weeks
+              # Then get previous 7 weeks
+              last_7_working_days = first_working_days_of_week.iloc[:-4].tail(7).iloc[::-1]
+              # For high/low, use the same weeks (7 weeks)
+              last_7_high_low_days = first_working_days_of_week.iloc[:-4].tail(7).iloc[::-1]
+          else:
+              # Original logic: get last 7 weeks
+              last_7_working_days = first_working_days_of_week.tail(7).iloc[::-1]
+              last_7_high_low_days = first_working_days_of_week.iloc[:-1].tail(8).iloc[::-1]
+          
           last_7_working_days = last_7_working_days.reset_index(drop=True)
           last_7_high_low_days = last_7_high_low_days.reset_index(drop=True)
 
           # Check if we should show only previous 3 rows (performance optimization)
+          # Skip this limitation when using new time slot feature
           show_normal = st.session_state.get("show_normal_rows", True)
-          if not show_normal:
+          if not show_normal and not use_new_time_slot:
               # Process first 4 weeks: selected week (index 0) + 3 previous weeks (index 1,2,3)
               last_7_working_days = last_7_working_days.head(4)
               last_7_high_low_days = last_7_high_low_days.head(4)
@@ -3993,6 +4010,13 @@ def generate_all_predictions(curr_datetime):
           previous_rows_data = []
           weekly_progress = st.progress(0)
           total_weeks = len(last_7_working_days)
+          
+          # Get the time slot for weekly analysis from session state (radio button keys)
+          if use_new_time_slot:
+              ts = st.session_state.get("time_slot_radio_new", "09:15")
+          else:
+              ts = st.session_state.get("time_slot_radio", time_slots[0])
+          
           for index, work_day in enumerate(last_7_working_days.iterrows()):
               work_day = work_day[1]  # Get the Series from tuple
               result = inputs_final(ts,work_day['Datetime'],'day',"1wk")
@@ -4041,8 +4065,12 @@ def generate_all_predictions(curr_datetime):
                       'Low 3': downtrend_base - error_full
                   })
               
-              # Separate selected row from previous rows when not showing normal
-              if not show_normal:
+              # Handle row processing based on mode
+              if use_new_time_slot:
+                  # New time slot feature: add all rows (all are previous weeks, selected week + 3 weeks excluded)
+                  data_frames.append(row_data)
+              elif not show_normal:
+                  # Original limited mode: separate selected row from previous rows
                   if index == 0:
                       # First row is the selected row
                       selected_row_data = row_data.copy()
@@ -4058,7 +4086,24 @@ def generate_all_predictions(curr_datetime):
           weekly_progress.empty()
           
           # Build final DataFrame based on mode
-          if not show_normal:
+          if use_new_time_slot:
+              # New time slot feature: all rows are previous weeks, calculate average from all
+              weekly_df = pd.DataFrame(data_frames)
+              
+              # Check global toggle for showing rows or only average
+              show_table_rows = st.session_state.get("show_table_rows", True)
+              
+              if not weekly_df.empty:
+                  averages = weekly_df.mean(numeric_only=True)
+                  averages['date_stamp'] = f'Average (from {len(weekly_df)} previous weeks)'
+                  
+                  if show_table_rows:
+                      # Show all rows + average
+                      weekly_df = pd.concat([weekly_df, averages.to_frame().T], ignore_index=True)
+                  else:
+                      # Show only average row
+                      weekly_df = averages.to_frame().T
+          elif not show_normal:
               # Build structured table: Selected row, 3 previous rows, Average of previous 3
               if selected_row_data:
                   data_frames.append(selected_row_data)
@@ -4071,30 +4116,31 @@ def generate_all_predictions(curr_datetime):
                   averages_dict['date_stamp'] = 'Average (Previous 3 Rows)'
                   data_frames.append(averages_dict)
           
-          weekly_df = pd.DataFrame(data_frames)
-          
-          # Check global toggle for showing rows or only average
-          show_table_rows = st.session_state.get("show_table_rows", True)
-          
-          if not show_normal:
-              # For not show_normal mode, check if we should show only average
-              if not show_table_rows and not weekly_df.empty:
-                  # Show only average row (calculate from all rows in weekly_df)
-                  averages = weekly_df.mean(numeric_only=True)
-                  averages['date_stamp'] = 'Average'
-                  weekly_df = averages.to_frame().T
-          else:
-              # For normal mode, calculate averages for all rows
-              if not weekly_df.empty:
-                  averages = weekly_df.mean(numeric_only=True)
-                  averages['date_stamp'] = 'Average'
-                  
-                  if show_table_rows:
-                      # Show all rows + average
-                      weekly_df = pd.concat([weekly_df, averages.to_frame().T], ignore_index=True)
-                  else:
-                      # Show only average row
+          if not use_new_time_slot:
+              weekly_df = pd.DataFrame(data_frames)
+              
+              # Check global toggle for showing rows or only average
+              show_table_rows = st.session_state.get("show_table_rows", True)
+              
+              if not show_normal:
+                  # For not show_normal mode, check if we should show only average
+                  if not show_table_rows and not weekly_df.empty:
+                      # Show only average row (calculate from all rows in weekly_df)
+                      averages = weekly_df.mean(numeric_only=True)
+                      averages['date_stamp'] = 'Average'
                       weekly_df = averages.to_frame().T
+              else:
+                  # For normal mode, calculate averages for all rows
+                  if not weekly_df.empty:
+                      averages = weekly_df.mean(numeric_only=True)
+                      averages['date_stamp'] = 'Average'
+                      
+                      if show_table_rows:
+                          # Show all rows + average
+                          weekly_df = pd.concat([weekly_df, averages.to_frame().T], ignore_index=True)
+                      else:
+                          # Show only average row
+                          weekly_df = averages.to_frame().T
 
           st.markdown(f'<div class="govt-card">{weekly_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
       # ######################################
