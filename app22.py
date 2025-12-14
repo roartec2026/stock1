@@ -4148,7 +4148,14 @@ def generate_all_predictions(curr_datetime):
       if st.session_state.get("show_monthly", True):
           st.info("📊 Processing Monthly data...")
           data_frames=[]
-          st.markdown('<div class="section-heading">Monthly Analysis</div>', unsafe_allow_html=True)
+          
+          # Check if new time slot feature is enabled
+          use_new_time_slot = st.session_state.get("use_new_time_slot", False)
+          
+          if use_new_time_slot:
+              st.markdown('<div class="section-heading">Monthly Analysis - Previous 7 Months (Excluding Selected Month + 2 Months)</div>', unsafe_allow_html=True)
+          else:
+              st.markdown('<div class="section-heading">Monthly Analysis</div>', unsafe_allow_html=True)
 
           ##repeat logic in inputs_final also
           st_date = curr_datetime-timedelta(days=6000) #1mo =6000
@@ -4198,14 +4205,26 @@ def generate_all_predictions(curr_datetime):
           data = data[['Datetime' ,'High', 'Low']]
                 ##repeat logic in inputs_final also
 
-          last_7_working_months = data.tail(7).iloc[::-1]
-          last_7_high_low_month_days = data.iloc[:-1].tail(8).iloc[::-1]
-          last_7_working_months = last_7_working_months.reset_index(drop=True)
-          last_7_high_low_month_days = last_7_high_low_month_days.reset_index(drop=True)
+          if use_new_time_slot:
+              # Exclude selected month (last month) + skip immediate 2 months = exclude last 3 months
+              # Then get previous 7 months
+              last_7_working_months = data.iloc[:-3].tail(7).iloc[::-1]
+              # For high/low, use the same months (7 months)
+              last_7_high_low_month_days = data.iloc[:-3].tail(7).iloc[::-1]
+              # Reset indices to ensure proper indexing
+              last_7_working_months = last_7_working_months.reset_index(drop=True)
+              last_7_high_low_month_days = last_7_high_low_month_days.reset_index(drop=True)
+          else:
+              # Original logic: get last 7 months
+              last_7_working_months = data.tail(7).iloc[::-1]
+              last_7_high_low_month_days = data.iloc[:-1].tail(8).iloc[::-1]
+              last_7_working_months = last_7_working_months.reset_index(drop=True)
+              last_7_high_low_month_days = last_7_high_low_month_days.reset_index(drop=True)
 
           # Check if we should show only previous 3 rows (performance optimization)
+          # Skip this limitation when using new time slot feature
           show_normal = st.session_state.get("show_normal_rows", True)
-          if not show_normal:
+          if not show_normal and not use_new_time_slot:
               # Process first 4 months: selected month (index 0) + 3 previous months (index 1,2,3)
               last_7_working_months = last_7_working_months.head(4)
               last_7_high_low_month_days = last_7_high_low_month_days.head(4)
@@ -4215,9 +4234,17 @@ def generate_all_predictions(curr_datetime):
           # Print the results
           monthly_progress = st.progress(50)
           total_months = len(last_7_working_months)
+          
+          # Get the time slot for monthly analysis from session state (radio button keys)
+          if use_new_time_slot:
+              ts = st.session_state.get("time_slot_radio_new", "09:15")
+          else:
+              ts = st.session_state.get("time_slot_radio", time_slots[0])
+          
           for index, work_day in enumerate(last_7_working_months.iterrows()):
               work_day = work_day[1]  # Get the Series from tuple
               
+              # Use '1mo' timeframe for both cases (processing months)
               result = inputs_final(ts,work_day['Datetime'],'day',"1mo")
               
               #print(high_low_result)
@@ -4264,8 +4291,12 @@ def generate_all_predictions(curr_datetime):
                       'Low 3': downtrend_base - error_full
                   })
               
-              # Separate selected row from previous rows when not showing normal
-              if not show_normal:
+              # Handle row processing based on mode
+              if use_new_time_slot:
+                  # New time slot feature: add all rows (all are previous months, selected month + 2 months excluded)
+                  data_frames.append(row_data)
+              elif not show_normal:
+                  # Original limited mode: separate selected row from previous rows
                   if index == 0:
                       # First row is the selected row
                       selected_row_data = row_data.copy()
@@ -4281,7 +4312,24 @@ def generate_all_predictions(curr_datetime):
           monthly_progress.empty()
           
           # Build final DataFrame based on mode
-          if not show_normal:
+          if use_new_time_slot:
+              # New time slot feature: all rows are previous months, calculate average from all
+              monthly_df = pd.DataFrame(data_frames)
+              
+              # Check global toggle for showing rows or only average
+              show_table_rows = st.session_state.get("show_table_rows", True)
+              
+              if not monthly_df.empty:
+                  averages = monthly_df.mean(numeric_only=True)
+                  averages['date_stamp'] = f'Average (from {len(monthly_df)} previous months)'
+                  
+                  if show_table_rows:
+                      # Show all rows + average
+                      monthly_df = pd.concat([monthly_df, averages.to_frame().T], ignore_index=True)
+                  else:
+                      # Show only average row
+                      monthly_df = averages.to_frame().T
+          elif not show_normal:
               # Build structured table: Selected row, 3 previous rows, Average of previous 3
               if selected_row_data:
                   data_frames.append(selected_row_data)
@@ -4294,30 +4342,31 @@ def generate_all_predictions(curr_datetime):
                   averages_dict['date_stamp'] = 'Average (Previous 3 Rows)'
                   data_frames.append(averages_dict)
           
-          monthly_df = pd.DataFrame(data_frames)
-          
-          # Check global toggle for showing rows or only average
-          show_table_rows = st.session_state.get("show_table_rows", True)
-          
-          if not show_normal:
-              # For not show_normal mode, check if we should show only average
-              if not show_table_rows and not monthly_df.empty:
-                  # Show only average row (calculate from all rows in monthly_df)
-                  averages = monthly_df.mean(numeric_only=True)
-                  averages['date_stamp'] = 'Average'
-                  monthly_df = averages.to_frame().T
-          else:
-              # For normal mode, calculate averages for all rows
-              if not monthly_df.empty:
-                  averages = monthly_df.mean(numeric_only=True)
-                  averages['date_stamp'] = 'Average'
-                  
-                  if show_table_rows:
-                      # Show all rows + average
-                      monthly_df = pd.concat([monthly_df, averages.to_frame().T], ignore_index=True)
-                  else:
-                      # Show only average row
+          if not use_new_time_slot:
+              monthly_df = pd.DataFrame(data_frames)
+              
+              # Check global toggle for showing rows or only average
+              show_table_rows = st.session_state.get("show_table_rows", True)
+              
+              if not show_normal:
+                  # For not show_normal mode, check if we should show only average
+                  if not show_table_rows and not monthly_df.empty:
+                      # Show only average row (calculate from all rows in monthly_df)
+                      averages = monthly_df.mean(numeric_only=True)
+                      averages['date_stamp'] = 'Average'
                       monthly_df = averages.to_frame().T
+              else:
+                  # For normal mode, calculate averages for all rows
+                  if not monthly_df.empty:
+                      averages = monthly_df.mean(numeric_only=True)
+                      averages['date_stamp'] = 'Average'
+                      
+                      if show_table_rows:
+                          # Show all rows + average
+                          monthly_df = pd.concat([monthly_df, averages.to_frame().T], ignore_index=True)
+                      else:
+                          # Show only average row
+                          monthly_df = averages.to_frame().T
 
           st.markdown(f'<div class="govt-card">{monthly_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
       ######################################
