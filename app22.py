@@ -3372,6 +3372,41 @@ def get_last_weekdays_with_previous(n,curr_date):
     result = list(zip(weekdays, previous_weekdays))
     return result
 
+def get_previous_7_weekdays_excluding_selected(selected_date):
+    """
+    Get the previous 7 weekdays excluding the selected date and skipping the immediate 3 days before it.
+    Example: If selected date is Jan 15 (Monday):
+    - Skip: Jan 15 (selected), Jan 14, Jan 13, Jan 12 (immediate 3 days)
+    - Then get: Jan 11, Jan 10, Jan 9, Jan 8, Jan 5, Jan 4, Jan 3 (7 weekdays, skipping weekends)
+    """
+    weekdays = []  # List to store weekdays
+    previous_weekdays = []  # List to store their immediate previous weekdays
+    
+    # Start from the day before the selected date
+    curr_date = selected_date - timedelta(days=1)
+    
+    # Skip the immediate 3 days (regardless of weekday/weekend)
+    for _ in range(3):
+        curr_date -= timedelta(days=1)
+    
+    # Now collect 7 weekdays
+    while len(weekdays) < 7:
+        # Check if the current day is a weekday (Monday to Friday)
+        if curr_date.weekday() < 5:  # Monday = 0, Sunday = 6
+            weekdays.append(curr_date)
+            # Find the immediate previous weekday
+            prev_date = curr_date - timedelta(days=1)
+            while prev_date.weekday() >= 5:  # Skip weekends
+                prev_date -= timedelta(days=1)
+            previous_weekdays.append(prev_date)
+
+        # Move to the previous day
+        curr_date -= timedelta(days=1)
+
+    # Combine the results
+    result = list(zip(weekdays, previous_weekdays))
+    return result
+
 #for monthly logic  
 def get_first_weekday_of_past_months(n_months,curr_datetime):
     first_weekdays = []
@@ -3763,14 +3798,23 @@ def generate_all_predictions(curr_datetime):
       if st.session_state.get("show_daily", True):
           st.info("📊 Processing Daily data...")
           data_frames=[]
-          st.markdown('<div class="section-heading">Daily Analysis</div>', unsafe_allow_html=True)
-
-          # Get the last 7 weekdays and its previous weekday
-          last_weekdays_with_previous = get_last_weekdays_with_previous(7,curr_datetime)
+          
+          # Check if new time slot feature is enabled
+          use_new_time_slot = st.session_state.get("use_new_time_slot", False)
+          
+          if use_new_time_slot:
+              st.markdown('<div class="section-heading">Daily Analysis - Previous 7 Days (Excluding Selected Date + 3 Days)</div>', unsafe_allow_html=True)
+              # Get previous 7 weekdays excluding selected date and skipping immediate 3 days
+              last_weekdays_with_previous = get_previous_7_weekdays_excluding_selected(curr_datetime)
+          else:
+              st.markdown('<div class="section-heading">Daily Analysis</div>', unsafe_allow_html=True)
+              # Get the last 7 weekdays and its previous weekday (includes selected date)
+              last_weekdays_with_previous = get_last_weekdays_with_previous(7,curr_datetime)
           
           # Check if we should show only previous 3 rows (performance optimization)
+          # Skip this limitation when using new time slot feature
           show_normal = st.session_state.get("show_normal_rows", True)
-          if not show_normal:
+          if not show_normal and not use_new_time_slot:
               # Process first 4 days: selected day (index 0) + 3 previous days (index 1,2,3)
               last_weekdays_with_previous = last_weekdays_with_previous[:4]
           
@@ -3778,6 +3822,13 @@ def generate_all_predictions(curr_datetime):
           previous_rows_data = []
           daily_progress = st.progress(0)
           total_days = len(last_weekdays_with_previous)
+          
+          # Get the time slot for daily analysis from session state (radio button keys)
+          if use_new_time_slot:
+              ts = st.session_state.get("time_slot_radio_new", "09:15")
+          else:
+              ts = st.session_state.get("time_slot_radio", time_slots[0])
+          
           for day_idx, (current, previous) in enumerate(last_weekdays_with_previous):
               result = inputs_final(ts,current,'day',"1d")
               high_low_result = get_zerodha_data(previous ,current, selected_ticker_key, "day")
@@ -3825,8 +3876,12 @@ def generate_all_predictions(curr_datetime):
                       'Low 3': downtrend_base - error_full
                   })
               
-              # Separate selected row from previous rows when not showing normal
-              if not show_normal:
+              # Handle row processing based on mode
+              if use_new_time_slot:
+                  # New time slot feature: add all rows (all are previous days, selected date + 3 days excluded)
+                  data_frames.append(row_data)
+              elif not show_normal:
+                  # Original limited mode: separate selected row from previous rows
                   if day_idx == 0:
                       # First row is the selected row
                       selected_row_data = row_data.copy()
@@ -3842,7 +3897,24 @@ def generate_all_predictions(curr_datetime):
           daily_progress.empty()
           
           # Build final DataFrame based on mode
-          if not show_normal:
+          if use_new_time_slot:
+              # New time slot feature: all rows are previous days, calculate average from all
+              daily_df = pd.DataFrame(data_frames)
+              
+              # Check global toggle for showing rows or only average
+              show_table_rows = st.session_state.get("show_table_rows", True)
+              
+              if not daily_df.empty:
+                  averages = daily_df.mean(numeric_only=True)
+                  averages['date_stamp'] = f'Average (from {len(daily_df)} previous days)'
+                  
+                  if show_table_rows:
+                      # Show all rows + average
+                      daily_df = pd.concat([daily_df, averages.to_frame().T], ignore_index=True)
+                  else:
+                      # Show only average row
+                      daily_df = averages.to_frame().T
+          elif not show_normal:
               # Build structured table: Selected row, 3 previous rows, Average of previous 3
               if selected_row_data:
                   data_frames.append(selected_row_data)
@@ -3855,30 +3927,31 @@ def generate_all_predictions(curr_datetime):
                   averages_dict['date_stamp'] = 'Average (Previous 3 Rows)'
                   data_frames.append(averages_dict)
           
-          daily_df = pd.DataFrame(data_frames)
-          
-          # Check global toggle for showing rows or only average
-          show_table_rows = st.session_state.get("show_table_rows", True)
-          
-          if not show_normal:
-              # For not show_normal mode, check if we should show only average
-              if not show_table_rows and not daily_df.empty:
-                  # Show only average row (calculate from all rows in daily_df)
-                  averages = daily_df.mean(numeric_only=True)
-                  averages['date_stamp'] = 'Average'
-                  daily_df = averages.to_frame().T
-          else:
-              # For normal mode, calculate averages for all rows
-              if not daily_df.empty:
-                  averages = daily_df.mean(numeric_only=True)
-                  averages['date_stamp'] = 'Average'
-                  
-                  if show_table_rows:
-                      # Show all rows + average
-                      daily_df = pd.concat([daily_df, averages.to_frame().T], ignore_index=True)
-                  else:
-                      # Show only average row
+          if not use_new_time_slot:
+              daily_df = pd.DataFrame(data_frames)
+              
+              # Check global toggle for showing rows or only average
+              show_table_rows = st.session_state.get("show_table_rows", True)
+              
+              if not show_normal:
+                  # For not show_normal mode, check if we should show only average
+                  if not show_table_rows and not daily_df.empty:
+                      # Show only average row (calculate from all rows in daily_df)
+                      averages = daily_df.mean(numeric_only=True)
+                      averages['date_stamp'] = 'Average'
                       daily_df = averages.to_frame().T
+              else:
+                  # For normal mode, calculate averages for all rows
+                  if not daily_df.empty:
+                      averages = daily_df.mean(numeric_only=True)
+                      averages['date_stamp'] = 'Average'
+                      
+                      if show_table_rows:
+                          # Show all rows + average
+                          daily_df = pd.concat([daily_df, averages.to_frame().T], ignore_index=True)
+                      else:
+                          # Show only average row
+                          daily_df = averages.to_frame().T
 
           st.markdown(f'<div class="govt-card">{daily_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
       ######################################
