@@ -1672,39 +1672,8 @@ date_selected = st.sidebar.date_input("Enter Stock date", current_datetime, key=
 
 st.markdown(f'<p style="color: var(--text-color); font-size: 16px;">Your date is: <strong>{date_selected}</strong></p>', unsafe_allow_html=True)
 
-# Toggle for new time slot feature
-use_new_time_slot = st.sidebar.toggle(
-    "Use New Time Slot Feature",
-    value=st.session_state.get("use_new_time_slot", False),
-    key="use_new_time_slot_toggle",
-    help="Enable new time slot feature with 09:15, 12:15, 15:15 options"
-)
-st.session_state.use_new_time_slot = use_new_time_slot
-
-# Define options for the radio buttons
-options = ["09:15", "10:15", "11:15", "12:15", "13:15", "14:15","15:15"]
-
-# Add a radio button group - show old or new based on toggle
-if use_new_time_slot:
-    # New time slot options
-    new_options = ["09:15", "12:15", "15:15"]
-    selected_time_slot = st.sidebar.radio("Choose hourly time slot (New):", new_options, key="time_slot_radio_new")
-else:
-    # Original time slot options
-    selected_time_slot = st.sidebar.radio("Choose hourly time slot:", options, key="time_slot_radio")
-
-# Toggle for High/Low columns visibility
-st.sidebar.markdown("---")
-st.sidebar.markdown("### Column Visibility")
-show_high_low_columns = st.sidebar.toggle(
-    "Show High 1-3 & Low 1-3 Columns",
-    value=st.session_state.get("show_high_low_columns", True),
-    key="show_high_low_columns_toggle",
-    help="Enable/disable High 1, High 2, High 3, Low 1, Low 2, Low 3 columns in all analysis tables"
-)
-st.session_state.show_high_low_columns = show_high_low_columns
-
 # Toggle for showing normal table rows or only previous 3 rows
+st.sidebar.markdown("---")
 st.sidebar.markdown("### Table Display")
 show_normal_rows = st.sidebar.toggle(
     "Show Normal Table Rows",
@@ -1757,6 +1726,53 @@ show_monthly = st.sidebar.checkbox(
     help="Enable/disable Monthly Analysis table display and calculation"
 )
 st.session_state.show_monthly = show_monthly
+
+show_summary = st.sidebar.checkbox(
+    "Summary",
+    value=st.session_state.get("show_summary", True),
+    key="show_summary_checkbox",
+    help="Enable/disable Summary Averages table display"
+)
+st.session_state.show_summary = show_summary
+
+# Column Visibility Section
+st.sidebar.markdown("### Column Visibility")
+show_all_columns = st.sidebar.toggle(
+    "Show All Columns",
+    value=st.session_state.get("show_all_columns", True),
+    key="show_all_columns_toggle",
+    help="Enable: Show all columns. Disable: Show only date_stamp, error_value, Uptrend, Downtrend"
+)
+st.session_state.show_all_columns = show_all_columns
+
+show_high_low_columns = st.sidebar.toggle(
+    "Show High 1-3 & Low 1-3 Columns",
+    value=st.session_state.get("show_high_low_columns", True),
+    key="show_high_low_columns_toggle",
+    help="Enable/disable High 1, High 2, High 3, Low 1, Low 2, Low 3 columns in all analysis tables"
+)
+st.session_state.show_high_low_columns = show_high_low_columns
+
+# Toggle for new time slot feature
+use_new_time_slot = st.sidebar.toggle(
+    "Use New Time Slot Feature",
+    value=st.session_state.get("use_new_time_slot", False),
+    key="use_new_time_slot_toggle",
+    help="Enable new time slot feature with 09:15, 12:15, 15:15 options"
+)
+st.session_state.use_new_time_slot = use_new_time_slot
+
+# Define options for the radio buttons
+options = ["09:15", "10:15", "11:15", "12:15", "13:15", "14:15","15:15"]
+
+# Add a radio button group - show old or new based on toggle
+if use_new_time_slot:
+    # New time slot options
+    new_options = ["09:15", "12:15", "15:15"]
+    selected_time_slot = st.sidebar.radio("Choose hourly time slot (New):", new_options, key="time_slot_radio_new")
+else:
+    # Original time slot options
+    selected_time_slot = st.sidebar.radio("Choose hourly time slot:", options, key="time_slot_radio")
 
 #st.write(date_selected.strftime("%Y-%m-%d") + " " +time_slot)
 
@@ -3568,6 +3584,22 @@ def generate_all_predictions(curr_datetime):
   weekly_df = pd.DataFrame()
   monthly_df = pd.DataFrame()
   
+  # Helper function to filter columns based on show_all_columns toggle
+  def filter_columns(df):
+      """Filter DataFrame columns based on show_all_columns toggle.
+      When disabled, show only: date_stamp, error_value, Uptrend, Downtrend"""
+      if df.empty:
+          return df
+      show_all_columns = st.session_state.get("show_all_columns", True)
+      if not show_all_columns:
+          # Basic columns only
+          basic_columns = ['date_stamp', 'error_value', 'Uptrend', 'Downtrend']
+          # Only keep columns that exist in the DataFrame
+          available_basic_columns = [col for col in basic_columns if col in df.columns]
+          if available_basic_columns:
+              return df[available_basic_columns]
+      return df
+  
   time_slots = ['09:15', '10:15', '11:15', '12:15', '13:15', '14:15' , '15:15']
   #****main date******
   weekday_int = curr_datetime.weekday() 
@@ -3583,6 +3615,12 @@ def generate_all_predictions(curr_datetime):
           
           # Check if new time slot feature is enabled
           use_new_time_slot = st.session_state.get("use_new_time_slot", False)
+          # Get selected time slot from session state
+          if use_new_time_slot:
+              selected_time_slot = st.session_state.get("time_slot_radio_new", "09:15")
+          else:
+              selected_time_slot = st.session_state.get("time_slot_radio", time_slots[0])
+          
           if use_new_time_slot:
               # Use new time slot feature
               revised_datetime_slot_array = get_new_time_slot_datetimes(start_datetime, selected_time_slot)
@@ -3655,19 +3693,36 @@ def generate_all_predictions(curr_datetime):
               # Check if new time slot feature is enabled
               use_new_time_slot = st.session_state.get("use_new_time_slot", False)
               
-              # Base data dictionary - different columns for new time slot feature
-              # Format: error_value = 2 decimals, other numeric columns = 6 decimals
+              # Base data dictionary - Format: error_value = 2 decimals, other numeric columns = 6 decimals
               if use_new_time_slot:
-                  # New time slot feature: only date_stamp, error_value, Uptrend, Downtrend
+                  # New time slot feature: include all columns like original feature
                   # Format date_stamp with day type label (c1, p1, p2)
                   day_type_label = f" ({day_type})" if day_type else ""
                   date_stamp_display = f"{rolling_date.strftime('%Y-%m-%d %H:%M')}{day_type_label}"
                   row_data = {
                       'date_stamp' : date_stamp_display,
                       'error_value'  : round(float(result['error_value']), 2),
+                      'high' : round(high_val, 6),
+                      'low' : round(low_val, 6),
                       'Uptrend'  : round(uptrend_base, 6),
                       'Downtrend'  : round(downtrend_base, 6)
                   }
+                  
+                  # Only calculate High 1-3 and Low 1-3 when enabled (saves processing time)
+                  if show_high_low:
+                      # Pre-calculate multipliers for efficiency
+                      error_618 = error_val * 0.618
+                      error_786 = error_val * 0.786
+                      error_full = error_val
+                      
+                      row_data.update({
+                          'High 1': round(uptrend_base + error_618, 6),
+                          'High 2': round(uptrend_base + error_786, 6),
+                          'High 3': round(uptrend_base + error_full, 6),
+                          'Low 1': round(downtrend_base - error_618, 6),
+                          'Low 2': round(downtrend_base - error_786, 6),
+                          'Low 3': round(downtrend_base - error_full, 6)
+                      })
               else:
                   # Original feature: include all columns
                   row_data = {
@@ -3784,6 +3839,8 @@ def generate_all_predictions(curr_datetime):
           # Display section heading with time slot info for new feature
           use_new_time_slot = st.session_state.get("use_new_time_slot", False)
           if use_new_time_slot:
+              # Get selected time slot from session state
+              selected_time_slot = st.session_state.get("time_slot_radio_new", "09:15")
               # Display header with selected time slot information
               day_type_info = {
                   "09:15": "p1 (Yesterday): 12:15, 11:15, 10:15, 9:15 | p2 (Day before): 15:15, 14:15, 13:15",
@@ -3796,7 +3853,9 @@ def generate_all_predictions(curr_datetime):
                   st.markdown(f'<p style="color: #E9C46A; font-size: 14px; margin-bottom: 10px;"><strong>Rows used for calculation:</strong> {selected_time_info}</p>', unsafe_allow_html=True)
           else:
               st.markdown('<div class="section-heading">Hourly Analysis</div>', unsafe_allow_html=True)
-          st.markdown(f'<div class="govt-card">{hourly_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
+          # Filter columns based on show_all_columns toggle
+          hourly_df_display = filter_columns(hourly_df)
+          st.markdown(f'<div class="govt-card">{hourly_df_display.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
       #########################
       ###########DAILY##############
       if st.session_state.get("show_daily", True):
@@ -3960,7 +4019,9 @@ def generate_all_predictions(curr_datetime):
                           # Show only average row
                           daily_df = averages.to_frame().T
 
-          st.markdown(f'<div class="govt-card">{daily_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
+          # Filter columns based on show_all_columns toggle
+          daily_df_display = filter_columns(daily_df)
+          st.markdown(f'<div class="govt-card">{daily_df_display.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
       ######################################
       ########### WEEKLY ##############
       if st.session_state.get("show_weekly", True):
@@ -4159,7 +4220,9 @@ def generate_all_predictions(curr_datetime):
                           # Show only average row
                           weekly_df = averages.to_frame().T
 
-          st.markdown(f'<div class="govt-card">{weekly_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
+          # Filter columns based on show_all_columns toggle
+          weekly_df_display = filter_columns(weekly_df)
+          st.markdown(f'<div class="govt-card">{weekly_df_display.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
       # ######################################
       ########### MONTHLY ##############
       if st.session_state.get("show_monthly", True):
@@ -4396,21 +4459,30 @@ def generate_all_predictions(curr_datetime):
                           # Show only average row
                           monthly_df = averages.to_frame().T
 
-          st.markdown(f'<div class="govt-card">{monthly_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
+          # Filter columns based on show_all_columns toggle
+          monthly_df_display = filter_columns(monthly_df)
+          st.markdown(f'<div class="govt-card">{monthly_df_display.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
       ######################################
   else:
       st.markdown('<div class="govt-card"><h3 style="color:#E9C46A; text-align:center;">⚠️ Stock Market Closed</h3><p style="text-align:center; font-size:16px;">Stock market is closed on weekends. Please refer to the history page for previous data.</p></div>', unsafe_allow_html=True)     
 
 
-  # Get the last row of each DataFrame (only include non-empty DataFrames)
-  last_rows = [df.tail(1) for df in [hourly_df,daily_df,weekly_df,monthly_df] if not df.empty]
-  # Combine them into a new DataFrame
-  if last_rows:
-      averages_df = pd.concat(last_rows, ignore_index=True)
-      # Rename specific columns
-      averages_df = averages_df.rename(columns={'high': 'resistence', 'low': 'support'})
-      st.markdown('<div class="section-heading">Summary Averages</div>', unsafe_allow_html=True)
-      st.markdown(f'<div class="govt-card">{averages_df.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
+  # Summary Averages Section
+  show_summary = st.session_state.get("show_summary", True)
+  if show_summary:
+      # Get the last row of each DataFrame (only include non-empty DataFrames)
+      last_rows = [df.tail(1) for df in [hourly_df,daily_df,weekly_df,monthly_df] if not df.empty]
+      # Combine them into a new DataFrame
+      if last_rows:
+          averages_df = pd.concat(last_rows, ignore_index=True)
+          # Rename specific columns
+          averages_df = averages_df.rename(columns={'high': 'resistence', 'low': 'support'})
+          st.markdown('<div class="section-heading">Summary Averages</div>', unsafe_allow_html=True)
+          # Filter columns based on show_all_columns toggle
+          averages_df_display = filter_columns(averages_df)
+          st.markdown(f'<div class="govt-card">{averages_df_display.to_html(classes="dataframe", escape=False, index=False)}</div>', unsafe_allow_html=True)
+      else:
+          averages_df = pd.DataFrame()
   else:
       averages_df = pd.DataFrame()
 
