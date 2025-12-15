@@ -3656,6 +3656,7 @@ def generate_all_predictions(curr_datetime):
               use_new_time_slot = st.session_state.get("use_new_time_slot", False)
               
               # Base data dictionary - different columns for new time slot feature
+              # Format: error_value = 2 decimals, other numeric columns = 6 decimals
               if use_new_time_slot:
                   # New time slot feature: only date_stamp, error_value, Uptrend, Downtrend
                   # Format date_stamp with day type label (c1, p1, p2)
@@ -3663,20 +3664,20 @@ def generate_all_predictions(curr_datetime):
                   date_stamp_display = f"{rolling_date.strftime('%Y-%m-%d %H:%M')}{day_type_label}"
                   row_data = {
                       'date_stamp' : date_stamp_display,
-                      'error_value'  : result['error_value'],
-                      'Uptrend'  : uptrend_base,
-                      'Downtrend'  : downtrend_base
+                      'error_value'  : round(float(result['error_value']), 2),
+                      'Uptrend'  : round(uptrend_base, 6),
+                      'Downtrend'  : round(downtrend_base, 6)
                   }
               else:
                   # Original feature: include all columns
                   row_data = {
                       'date_stamp' : rolling_date,#result['date_stamp'],
                       #'pressure_value' : result['pressure_value'],
-                      'error_value'  : result['error_value'],
-                      'high' : high,
-                      'low' : low,
-                      'Uptrend'  : uptrend_base,
-                      'Downtrend'  : downtrend_base,
+                      'error_value'  : round(float(result['error_value']), 2),
+                      'high' : round(high_val, 6),
+                      'low' : round(low_val, 6),
+                      'Uptrend'  : round(uptrend_base, 6),
+                      'Downtrend'  : round(downtrend_base, 6),
                       #'Open' : result['Open']
                   }
                   
@@ -3688,12 +3689,12 @@ def generate_all_predictions(curr_datetime):
                       error_full = error_val
                       
                       row_data.update({
-                          'High 1': uptrend_base + error_618,
-                          'High 2': uptrend_base + error_786,
-                          'High 3': uptrend_base + error_full,
-                          'Low 1': downtrend_base - error_618,
-                          'Low 2': downtrend_base - error_786,
-                          'Low 3': downtrend_base - error_full
+                          'High 1': round(uptrend_base + error_618, 6),
+                          'High 2': round(uptrend_base + error_786, 6),
+                          'High 3': round(uptrend_base + error_full, 6),
+                          'Low 1': round(downtrend_base - error_618, 6),
+                          'Low 2': round(downtrend_base - error_786, 6),
+                          'Low 3': round(downtrend_base - error_full, 6)
                       })
               
               # Handle row data based on mode
@@ -3854,15 +3855,15 @@ def generate_all_predictions(curr_datetime):
               uptrend_base = high_val + (error_val * 0.33801)
               downtrend_base = low_val - (error_val * 0.36002)
               
-              # Base data dictionary
+              # Base data dictionary - Format: error_value = 2 decimals, other numeric columns = 6 decimals
               row_data = {
                   'date_stamp' : result['date_stamp'],
                   #'pressure_value' : result['pressure_value'],
-                  'error_value'  : result['error_value'],
-                  'high' : high,
-                  'low' : low,
-                  'Uptrend'  : uptrend_base,
-                  'Downtrend'  : downtrend_base,
+                  'error_value'  : round(float(result['error_value']), 2),
+                  'high' : round(high_val, 6),
+                  'low' : round(low_val, 6),
+                  'Uptrend'  : round(uptrend_base, 6),
+                  'Downtrend'  : round(downtrend_base, 6),
                   #'Open' : result['Open']
               }
               
@@ -3874,12 +3875,12 @@ def generate_all_predictions(curr_datetime):
                   error_full = error_val
                   
                   row_data.update({
-                      'High 1': uptrend_base + error_618,
-                      'High 2': uptrend_base + error_786,
-                      'High 3': uptrend_base + error_full,
-                      'Low 1': downtrend_base - error_618,
-                      'Low 2': downtrend_base - error_786,
-                      'Low 3': downtrend_base - error_full
+                      'High 1': round(uptrend_base + error_618, 6),
+                      'High 2': round(uptrend_base + error_786, 6),
+                      'High 3': round(uptrend_base + error_full, 6),
+                      'Low 1': round(downtrend_base - error_618, 6),
+                      'Low 2': round(downtrend_base - error_786, 6),
+                      'Low 3': round(downtrend_base - error_full, 6)
                   })
               
               # Handle row processing based on mode
@@ -3992,10 +3993,11 @@ def generate_all_predictions(curr_datetime):
 
           if use_new_time_slot:
               # Exclude selected week (last week) + skip immediate 2 weeks = exclude last 3 weeks
-              # Then get previous 7 weeks
+              # Then get previous 7 weeks for analysis
               last_7_working_days = first_working_days_of_week.iloc[:-3].tail(7).iloc[::-1]
-              # For high/low, use the same weeks (7 weeks)
-              last_7_high_low_days = first_working_days_of_week.iloc[:-3].tail(7).iloc[::-1]
+              # For high/low, use previous week's high/low (shift one more week back)
+              # Exclude last 4 weeks (one more than working_days), then get 8 weeks, reverse, take first 7
+              last_7_high_low_days = first_working_days_of_week.iloc[:-4].tail(8).iloc[::-1].head(7)
           else:
               # Original logic: get last 7 weeks
               last_7_working_days = first_working_days_of_week.tail(7).iloc[::-1]
@@ -4031,9 +4033,14 @@ def generate_all_predictions(curr_datetime):
               work_day = work_day[1]  # Get the Series from tuple
               result = inputs_final(ts,work_day['Datetime'],'day',"1wk")
               
-              #print(high_low_result)
-              high = last_7_high_low_days['High'][index] #get high from df
-              low = last_7_high_low_days['Low'][index] #get low from df
+              # Ensure proper index alignment - use iloc for safe access
+              # Both last_7_working_days and last_7_high_low_days are reversed, so indices align
+              # For original logic, last_7_high_low_days has 8 items (shifted one back), but we use same index
+              # since both are reversed, the alignment is correct
+              high_idx = min(index, len(last_7_high_low_days) - 1)
+              
+              high = float(last_7_high_low_days.iloc[high_idx]['High'])  # Get high from df with proper conversion
+              low = float(last_7_high_low_days.iloc[high_idx]['Low'])  # Get low from df with proper conversion
                 
               # Check if High/Low columns should be calculated (performance optimization)
               show_high_low = st.session_state.get("show_high_low_columns", True)
@@ -4047,15 +4054,15 @@ def generate_all_predictions(curr_datetime):
               uptrend_base = high_val + (error_val * 0.33801)
               downtrend_base = low_val - (error_val * 0.36002)
               
-              # Base data dictionary
+              # Base data dictionary - Format: error_value = 2 decimals, other numeric columns = 6 decimals
               row_data = {
                   'date_stamp' : result['date_stamp'],
                   #'pressure_value' : result['pressure_value'],
-                  'error_value'  : result['error_value'],
-                  'high' : high,
-                  'low' : low,
-                  'Uptrend'  : uptrend_base,
-                  'Downtrend'  : downtrend_base,
+                  'error_value'  : round(float(result['error_value']), 2),
+                  'high' : round(high_val, 6),
+                  'low' : round(low_val, 6),
+                  'Uptrend'  : round(uptrend_base, 6),
+                  'Downtrend'  : round(downtrend_base, 6),
                   #'Open' : result['Open']
               }
               
@@ -4067,12 +4074,12 @@ def generate_all_predictions(curr_datetime):
                   error_full = error_val
                   
                   row_data.update({
-                      'High 1': uptrend_base + error_618,
-                      'High 2': uptrend_base + error_786,
-                      'High 3': uptrend_base + error_full,
-                      'Low 1': downtrend_base - error_618,
-                      'Low 2': downtrend_base - error_786,
-                      'Low 3': downtrend_base - error_full
+                      'High 1': round(uptrend_base + error_618, 6),
+                      'High 2': round(uptrend_base + error_786, 6),
+                      'High 3': round(uptrend_base + error_full, 6),
+                      'Low 1': round(downtrend_base - error_618, 6),
+                      'Low 2': round(downtrend_base - error_786, 6),
+                      'Low 3': round(downtrend_base - error_full, 6)
                   })
               
               # Handle row processing based on mode
@@ -4219,8 +4226,9 @@ def generate_all_predictions(curr_datetime):
               # Exclude selected month (last month) + skip immediate 2 months = exclude last 3 months
               # Then get previous 7 months
               last_7_working_months = data.iloc[:-3].tail(7).iloc[::-1]
-              # For high/low, use the same months (7 months)
-              last_7_high_low_month_days = data.iloc[:-3].tail(7).iloc[::-1]
+              # For high/low, use previous month's high/low (shift one more month back)
+              # Exclude last 4 months (one more than working_months), then get 8 months, reverse, take first 7
+              last_7_high_low_month_days = data.iloc[:-4].tail(8).iloc[::-1].head(7)
               # Reset indices to ensure proper indexing
               last_7_working_months = last_7_working_months.reset_index(drop=True)
               last_7_high_low_month_days = last_7_high_low_month_days.reset_index(drop=True)
@@ -4262,9 +4270,14 @@ def generate_all_predictions(curr_datetime):
               # Use '1mo' timeframe for both cases (processing months)
               result = inputs_final(ts,work_day['Datetime'],'day',"1mo")
               
-              #print(high_low_result)
-              high = last_7_high_low_month_days['High'][index] #get high from df
-              low = last_7_high_low_month_days['Low'][index] #get low from df
+              # Ensure proper index alignment - use iloc for safe access
+              # Both last_7_working_months and last_7_high_low_month_days are reversed, so indices align
+              # For original logic, last_7_high_low_month_days has 8 items (shifted one back), but we use same index
+              # since both are reversed, the alignment is correct
+              high_idx = min(index, len(last_7_high_low_month_days) - 1)
+              
+              high = float(last_7_high_low_month_days.iloc[high_idx]['High'])  # Get high from df with proper conversion
+              low = float(last_7_high_low_month_days.iloc[high_idx]['Low'])  # Get low from df with proper conversion
 
               # Check if High/Low columns should be calculated (performance optimization)
               show_high_low = st.session_state.get("show_high_low_columns", True)
@@ -4278,15 +4291,15 @@ def generate_all_predictions(curr_datetime):
               uptrend_base = high_val + (error_val * 0.33801)
               downtrend_base = low_val - (error_val * 0.36002)
               
-              # Base data dictionary
+              # Base data dictionary - Format: error_value = 2 decimals, other numeric columns = 6 decimals
               row_data = {
                   'date_stamp' : result['date_stamp'],
                   #'pressure_value' : result['pressure_value'],
-                  'error_value'  : result['error_value'],
-                  'high' : high,
-                  'low' : low,
-                  'Uptrend'  : uptrend_base,
-                  'Downtrend'  : downtrend_base,
+                  'error_value'  : round(float(result['error_value']), 2),
+                  'high' : round(high_val, 6),
+                  'low' : round(low_val, 6),
+                  'Uptrend'  : round(uptrend_base, 6),
+                  'Downtrend'  : round(downtrend_base, 6),
                   #'Open' : result['Open']
               }
               
@@ -4298,12 +4311,12 @@ def generate_all_predictions(curr_datetime):
                   error_full = error_val
                   
                   row_data.update({
-                      'High 1': uptrend_base + error_618,
-                      'High 2': uptrend_base + error_786,
-                      'High 3': uptrend_base + error_full,
-                      'Low 1': downtrend_base - error_618,
-                      'Low 2': downtrend_base - error_786,
-                      'Low 3': downtrend_base - error_full
+                      'High 1': round(uptrend_base + error_618, 6),
+                      'High 2': round(uptrend_base + error_786, 6),
+                      'High 3': round(uptrend_base + error_full, 6),
+                      'Low 1': round(downtrend_base - error_618, 6),
+                      'Low 2': round(downtrend_base - error_786, 6),
+                      'Low 3': round(downtrend_base - error_full, 6)
                   })
               
               # Handle row processing based on mode
