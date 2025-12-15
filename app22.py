@@ -3592,11 +3592,14 @@ def generate_all_predictions(curr_datetime):
           #print(revised_datetime_slot_array)
           
           # Check if we should show only previous 3 rows (performance optimization)
-          # Skip this limitation when using new time slot feature
           show_normal = st.session_state.get("show_normal_rows", True)
-          if not show_normal and not use_new_time_slot:
-              # Process first 4 rows: selected row (index 0) + 3 previous rows (index 1,2,3)
-              revised_datetime_slot_array = revised_datetime_slot_array[:4]
+          if not show_normal:
+              if use_new_time_slot:
+                  # For new time slot: limit to first 3 time slots for performance
+                  revised_datetime_slot_array = revised_datetime_slot_array[:3]
+              else:
+                  # Original logic: Process first 4 rows: selected row (index 0) + 3 previous rows (index 1,2,3)
+                  revised_datetime_slot_array = revised_datetime_slot_array[:4]
           
           data_frames=[]
           selected_row_data = None
@@ -3812,11 +3815,14 @@ def generate_all_predictions(curr_datetime):
               last_weekdays_with_previous = get_last_weekdays_with_previous(7,curr_datetime)
           
           # Check if we should show only previous 3 rows (performance optimization)
-          # Skip this limitation when using new time slot feature
           show_normal = st.session_state.get("show_normal_rows", True)
-          if not show_normal and not use_new_time_slot:
-              # Process first 4 days: selected day (index 0) + 3 previous days (index 1,2,3)
-              last_weekdays_with_previous = last_weekdays_with_previous[:4]
+          if not show_normal:
+              if use_new_time_slot:
+                  # For new time slot: limit to first 3 days for performance
+                  last_weekdays_with_previous = last_weekdays_with_previous[:3]
+              else:
+                  # Original logic: Process first 4 days: selected day (index 0) + 3 previous days (index 1,2,3)
+                  last_weekdays_with_previous = last_weekdays_with_previous[:4]
           
           selected_row_data = None
           previous_rows_data = []
@@ -3999,12 +4005,16 @@ def generate_all_predictions(curr_datetime):
           last_7_high_low_days = last_7_high_low_days.reset_index(drop=True)
 
           # Check if we should show only previous 3 rows (performance optimization)
-          # Skip this limitation when using new time slot feature
           show_normal = st.session_state.get("show_normal_rows", True)
-          if not show_normal and not use_new_time_slot:
-              # Process first 4 weeks: selected week (index 0) + 3 previous weeks (index 1,2,3)
-              last_7_working_days = last_7_working_days.head(4)
-              last_7_high_low_days = last_7_high_low_days.head(4)
+          if not show_normal:
+              if use_new_time_slot:
+                  # For new time slot: limit to first 3 weeks for performance
+                  last_7_working_days = last_7_working_days.head(3)
+                  last_7_high_low_days = last_7_high_low_days.head(3)
+              else:
+                  # Original logic: Process first 4 weeks: selected week (index 0) + 3 previous weeks (index 1,2,3)
+                  last_7_working_days = last_7_working_days.head(4)
+                  last_7_high_low_days = last_7_high_low_days.head(4)
 
           selected_row_data = None
           previous_rows_data = []
@@ -4222,12 +4232,17 @@ def generate_all_predictions(curr_datetime):
               last_7_high_low_month_days = last_7_high_low_month_days.reset_index(drop=True)
 
           # Check if we should show only previous 3 rows (performance optimization)
-          # Skip this limitation when using new time slot feature
           show_normal = st.session_state.get("show_normal_rows", True)
-          if not show_normal and not use_new_time_slot:
-              # Process first 4 months: selected month (index 0) + 3 previous months (index 1,2,3)
-              last_7_working_months = last_7_working_months.head(4)
-              last_7_high_low_month_days = last_7_high_low_month_days.head(4)
+          if not show_normal:
+              if use_new_time_slot:
+                  # For new time slot: limit to first 3 months for performance
+                  last_7_working_months = last_7_working_months.head(3)
+                  last_7_high_low_month_days = last_7_high_low_month_days.head(3)
+              else:
+                  # Original logic: Process first 4 months: selected month (index 0) + 3 previous months (index 1,2,3)
+                  last_7_working_months = last_7_working_months.head(4)
+                  last_7_high_low_month_days = last_7_high_low_month_days.head(4)
+
 
           selected_row_data = None
           previous_rows_data = []
