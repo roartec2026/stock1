@@ -1729,7 +1729,7 @@ st.session_state.show_monthly = show_monthly
 
 show_summary = st.sidebar.checkbox(
     "Summary",
-    value=st.session_state.get("show_summary", True),
+    value=st.session_state.get("show_summary", False),
     key="show_summary_checkbox",
     help="Enable/disable Summary Averages table display"
 )
@@ -4468,7 +4468,7 @@ def generate_all_predictions(curr_datetime):
 
 
   # Summary Averages Section
-  show_summary = st.session_state.get("show_summary", True)
+  show_summary = st.session_state.get("show_summary", False)
   if show_summary:
       # Get the last row of each DataFrame (only include non-empty DataFrames)
       last_rows = [df.tail(1) for df in [hourly_df,daily_df,weekly_df,monthly_df] if not df.empty]
