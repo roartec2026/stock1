@@ -537,12 +537,16 @@ def load_css(theme):
         opacity: 0.7 !important;
     }}
     
-    /* Button Styling */
+    /* Button Styling - Force visibility in both light and dark mode */
     .stButton > button,
     button,
     [role="button"],
-    [data-baseweb="button"] {{
+    [data-baseweb="button"],
+    button[type="button"],
+    .stButton button[type="button"],
+    [data-baseweb="button"][type="button"] {{
         background-color: {primary_blue} !important;
+        background: {primary_blue} !important;
         color: #FFFFFF !important;
         border: 2px solid {accent_gold} !important;
         border-radius: 4px !important;
@@ -556,6 +560,20 @@ def load_css(theme):
         opacity: 1 !important;
         visibility: visible !important;
         display: block !important;
+        -webkit-appearance: none !important;
+        appearance: none !important;
+    }}
+    
+    /* Override Streamlit's default button styling in light mode */
+    [data-testid="baseButton-secondary"],
+    [data-testid="baseButton-primary"],
+    [data-testid="baseButton-tertiary"],
+    button[data-testid*="baseButton"],
+    .stButton > button[data-testid*="baseButton"] {{
+        background-color: {primary_blue} !important;
+        background: {primary_blue} !important;
+        color: #FFFFFF !important;
+        border: 2px solid {accent_gold} !important;
     }}
     
     .stButton > button:hover,
@@ -567,32 +585,55 @@ def load_css(theme):
         box-shadow: 0 4px 8px rgba(0,0,0,0.2) !important;
     }}
     
-    /* Button text visibility */
+    /* Button text visibility - Force white text on all button content */
     .stButton > button *,
     button *,
     [role="button"] *,
-    [data-baseweb="button"] * {{
+    [data-baseweb="button"] *,
+    .stButton > button * *,
+    button * *,
+    [role="button"] * *,
+    [data-baseweb="button"] * * {{
         color: #FFFFFF !important;
         opacity: 1 !important;
         visibility: visible !important;
+        -webkit-text-fill-color: #FFFFFF !important;
+        text-fill-color: #FFFFFF !important;
     }}
     
     .stButton > button:hover *,
     button:hover *,
-    [role="button"]:hover * {{
+    [role="button"]:hover *,
+    .stButton > button:hover * *,
+    button:hover * *,
+    [role="button"]:hover * * {{
         color: {primary_blue} !important;
+        -webkit-text-fill-color: {primary_blue} !important;
+        text-fill-color: {primary_blue} !important;
     }}
     
-    /* All button text elements */
+    /* All button text elements - More specific selectors */
     .stButton > button span,
     .stButton > button div,
     .stButton > button p,
+    .stButton > button label,
     button span,
     button div,
-    button p {{
+    button p,
+    button label,
+    [role="button"] span,
+    [role="button"] div,
+    [role="button"] p,
+    [role="button"] label,
+    [data-baseweb="button"] span,
+    [data-baseweb="button"] div,
+    [data-baseweb="button"] p,
+    [data-baseweb="button"] label {{
         color: #FFFFFF !important;
         opacity: 1 !important;
         visibility: visible !important;
+        -webkit-text-fill-color: #FFFFFF !important;
+        text-fill-color: #FFFFFF !important;
     }}
     
     /* Buttons in columns and containers */
@@ -603,6 +644,7 @@ def load_css(theme):
     .stContainer button,
     .stContainer .stButton > button {{
         background-color: {primary_blue} !important;
+        background: {primary_blue} !important;
         color: #FFFFFF !important;
         border: 2px solid {accent_gold} !important;
         opacity: 1 !important;
@@ -617,6 +659,33 @@ def load_css(theme):
         color: #FFFFFF !important;
         opacity: 1 !important;
         visibility: visible !important;
+        -webkit-text-fill-color: #FFFFFF !important;
+        text-fill-color: #FFFFFF !important;
+    }}
+    
+    /* Sidebar buttons - Ensure visibility */
+    [data-testid="stSidebar"] button,
+    [data-testid="stSidebar"] .stButton > button,
+    [data-testid="stSidebar"] [role="button"],
+    [data-testid="stSidebar"] [data-baseweb="button"] {{
+        background-color: {primary_blue} !important;
+        background: {primary_blue} !important;
+        color: #FFFFFF !important;
+        border: 2px solid {accent_gold} !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        display: block !important;
+    }}
+    
+    [data-testid="stSidebar"] button *,
+    [data-testid="stSidebar"] .stButton > button *,
+    [data-testid="stSidebar"] [role="button"] *,
+    [data-testid="stSidebar"] [data-baseweb="button"] * {{
+        color: #FFFFFF !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        -webkit-text-fill-color: #FFFFFF !important;
+        text-fill-color: #FFFFFF !important;
     }}
     
     /* Streamlit header buttons (Deploy, etc.) */
@@ -628,13 +697,157 @@ def load_css(theme):
         border: 1px solid {accent_gold} !important;
     }}
     
-    /* Ensure all buttons are visible */
+    /* Ensure all buttons are visible - Override Streamlit defaults */
     button:not([disabled]),
     [role="button"]:not([disabled]),
-    .stButton > button:not([disabled]) {{
+    .stButton > button:not([disabled]),
+    button[class*="css"],
+    .stButton > button[class*="css"],
+    [data-baseweb="button"][class*="css"] {{
+        background-color: {primary_blue} !important;
+        background: {primary_blue} !important;
+        color: #FFFFFF !important;
         opacity: 1 !important;
         visibility: visible !important;
         display: block !important;
+    }}
+    
+    /* Override any light mode button backgrounds */
+    button[style*="background"],
+    .stButton > button[style*="background"],
+    [data-baseweb="button"][style*="background"] {{
+        background-color: {primary_blue} !important;
+        background: {primary_blue} !important;
+    }}
+    
+    /* Force button visibility in light mode - Target all Streamlit button variations */
+    button[class*="stButton"],
+    .stButton button,
+    button[data-baseweb="button"],
+    [data-baseweb="button"],
+    button[type="submit"],
+    button[type="button"],
+    .stButton > button[type="button"],
+    .stButton > button[type="submit"],
+    /* Streamlit's specific button classes */
+    button[class*="css"][data-testid],
+    .stButton > button[class*="css"],
+    button[class*="element-container"],
+    /* All possible button selectors */
+    div[data-testid="stButton"] > button,
+    div[data-testid="stButton"] button,
+    section button,
+    main button,
+    article button {{
+        background-color: {primary_blue} !important;
+        background: {primary_blue} !important;
+        background-image: none !important;
+        color: #FFFFFF !important;
+        border: 2px solid {accent_gold} !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        display: block !important;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1) !important;
+    }}
+    
+    /* Force button text visibility in light mode */
+    button[class*="stButton"] *,
+    .stButton button *,
+    button[data-baseweb="button"] *,
+    [data-baseweb="button"] *,
+    button[type="submit"] *,
+    button[type="button"] *,
+    .stButton > button[type="button"] *,
+    .stButton > button[type="submit"] *,
+    button[class*="css"][data-testid] *,
+    .stButton > button[class*="css"] *,
+    div[data-testid="stButton"] > button *,
+    div[data-testid="stButton"] button *,
+    section button *,
+    main button *,
+    article button * {{
+        color: #FFFFFF !important;
+        -webkit-text-fill-color: #FFFFFF !important;
+        text-fill-color: #FFFFFF !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+    }}
+    
+    /* Override Streamlit's light mode button styling with higher specificity */
+    html body .stButton > button,
+    html body button.stButton,
+    html body [data-baseweb="button"],
+    html body button[type="button"],
+    html body button[type="submit"] {{
+        background-color: {primary_blue} !important;
+        background: {primary_blue} !important;
+        background-image: none !important;
+        color: #FFFFFF !important;
+        border: 2px solid {accent_gold} !important;
+    }}
+    
+    html body .stButton > button *,
+    html body button.stButton *,
+    html body [data-baseweb="button"] *,
+    html body button[type="button"] *,
+    html body button[type="submit"] * {{
+        color: #FFFFFF !important;
+        -webkit-text-fill-color: #FFFFFF !important;
+        text-fill-color: #FFFFFF !important;
+    }}
+    
+    /* Maximum specificity override for light mode - Target all possible button scenarios */
+    html body div[data-testid="stAppViewContainer"] .stButton > button,
+    html body div[data-testid="stAppViewContainer"] button,
+    html body div[data-testid="stAppViewContainer"] [data-baseweb="button"],
+    html body section[data-testid="stAppViewContainer"] .stButton > button,
+    html body section[data-testid="stAppViewContainer"] button,
+    html body section[data-testid="stAppViewContainer"] [data-baseweb="button"],
+    html body main .stButton > button,
+    html body main button,
+    html body main [data-baseweb="button"] {{
+        background-color: {primary_blue} !important;
+        background: {primary_blue} !important;
+        background-image: none !important;
+        color: #FFFFFF !important;
+        border: 2px solid {accent_gold} !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        display: block !important;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.15) !important;
+    }}
+    
+    html body div[data-testid="stAppViewContainer"] .stButton > button *,
+    html body div[data-testid="stAppViewContainer"] button *,
+    html body div[data-testid="stAppViewContainer"] [data-baseweb="button"] *,
+    html body section[data-testid="stAppViewContainer"] .stButton > button *,
+    html body section[data-testid="stAppViewContainer"] button *,
+    html body section[data-testid="stAppViewContainer"] [data-baseweb="button"] *,
+    html body main .stButton > button *,
+    html body main button *,
+    html body main [data-baseweb="button"] * {{
+        color: #FFFFFF !important;
+        -webkit-text-fill-color: #FFFFFF !important;
+        text-fill-color: #FFFFFF !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+    }}
+    
+    /* Override any inline styles that Streamlit might apply */
+    button[style],
+    .stButton > button[style],
+    [data-baseweb="button"][style] {{
+        background-color: {primary_blue} !important;
+        background: {primary_blue} !important;
+        color: #FFFFFF !important;
+    }}
+    
+    button[style] *,
+    .stButton > button[style] *,
+    [data-baseweb="button"][style] * {{
+        color: #FFFFFF !important;
+        -webkit-text-fill-color: #FFFFFF !important;
+        text-fill-color: #FFFFFF !important;
     }}
     
     /* Delete button specific styling */
@@ -667,10 +880,62 @@ def load_css(theme):
     .stButton > button:has-text("Save"),
     .stButton > button:has-text("💾") {{
         background-color: {primary_blue} !important;
+        background: {primary_blue} !important;
         color: #FFFFFF !important;
         border: 2px solid {accent_gold} !important;
         opacity: 1 !important;
         visibility: visible !important;
+    }}
+    
+    /* Download button styling */
+    [data-testid="stDownloadButton"] > button,
+    [data-testid="stDownloadButton"] button,
+    button[data-testid*="download"],
+    .stDownloadButton > button,
+    .stDownloadButton button {{
+        background-color: {primary_blue} !important;
+        background: {primary_blue} !important;
+        background-image: none !important;
+        color: #FFFFFF !important;
+        border: 2px solid {accent_gold} !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        display: block !important;
+    }}
+    
+    [data-testid="stDownloadButton"] > button *,
+    [data-testid="stDownloadButton"] button *,
+    button[data-testid*="download"] *,
+    .stDownloadButton > button *,
+    .stDownloadButton button * {{
+        color: #FFFFFF !important;
+        -webkit-text-fill-color: #FFFFFF !important;
+        text-fill-color: #FFFFFF !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+    }}
+    
+    /* Generate button specific styling */
+    button:has-text("Generate"),
+    button:has-text("🚀"),
+    .stButton > button:has-text("Generate"),
+    .stButton > button:has-text("🚀") {{
+        background-color: {primary_blue} !important;
+        background: {primary_blue} !important;
+        color: #FFFFFF !important;
+        border: 2px solid {accent_gold} !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        font-weight: bold !important;
+    }}
+    
+    button:has-text("Generate") *,
+    button:has-text("🚀") *,
+    .stButton > button:has-text("Generate") *,
+    .stButton > button:has-text("🚀") * {{
+        color: #FFFFFF !important;
+        -webkit-text-fill-color: #FFFFFF !important;
+        text-fill-color: #FFFFFF !important;
     }}
     
     /* Government Card */
@@ -1805,15 +2070,61 @@ def get_zerodha_data(sdt,edt,token,timeframe):
     }
     session = requests.session()
     #print(param,"param")
-    data = session.get(url,params = param, headers=header).json()["data"]["candles"]
-    df = pd.DataFrame(data)
-    #print(df)
-    df.columns = ['Datetime', 'Open', 'High','Low', 'Close', 'Volume', 'OI']
+    try:
+        response = session.get(url, params=param, headers=header)
+        
+        # Check HTTP status code
+        if response.status_code != 200:
+            raise ValueError("Token expired or invalid")
+        
+        response_json = response.json()
+        
+        # Check if response contains error message
+        if "error" in response_json:
+            error_msg = response_json.get("error", "Token expired or invalid")
+            raise ValueError(f"API Error: {error_msg}")
+        
+        # Check if response has data structure
+        if response_json.get("data") is None:
+            raise ValueError("Token expired or invalid - no data in response")
+        
+        # Check if candles data exists
+        if "candles" not in response_json.get("data", {}):
+            raise ValueError("Token expired or invalid - candles data missing")
+        
+        data = response_json["data"]["candles"]
+        
+        if not data or len(data) == 0:
+            raise ValueError("No data available - token may be expired")
+        
+        df = pd.DataFrame(data)
+        #print(df)
+        df.columns = ['Datetime', 'Open', 'High','Low', 'Close', 'Volume', 'OI']
 
-    # Convert to datetime
-    df['Datetime'] = pd.to_datetime(df['Datetime'])
-    
-    return df
+        # Convert to datetime
+        df['Datetime'] = pd.to_datetime(df['Datetime'])
+        
+        return df
+    except (KeyError, TypeError) as e:
+        # Token expired or invalid response structure
+        st.error("⚠️ **Token has been expired or is invalid. Please update your ENC_TOKEN in the Authentication section.**")
+        st.stop()
+    except ValueError as e:
+        # Token expired or invalid response
+        error_msg = str(e)
+        if "expired" in error_msg.lower() or "invalid" in error_msg.lower() or "token" in error_msg.lower():
+            st.error("⚠️ **Token has been expired or is invalid. Please update your ENC_TOKEN in the Authentication section.**")
+        else:
+            st.error(f"⚠️ **{error_msg}**")
+        st.stop()
+    except requests.exceptions.RequestException as e:
+        # Network or request errors
+        st.error(f"⚠️ **Network error: {str(e)}. Please check your internet connection.**")
+        st.stop()
+    except Exception as e:
+        # Any other unexpected errors - assume token issue
+        st.error("⚠️ **Token has been expired or is invalid. Please update your ENC_TOKEN in the Authentication section.**")
+        st.stop()
 
 # In[3]:
 start_time = time.strftime('%X %x %Z')
