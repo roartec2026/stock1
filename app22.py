@@ -1971,8 +1971,8 @@ with col2:
 # Handle token input and saving
 if save_button and token_input:
     if save_token(token_input):
-    st.session_state["ENC_TOKEN"] = token_input
-    os.environ["ENC_TOKEN"] = token_input
+        st.session_state["ENC_TOKEN"] = token_input
+        os.environ["ENC_TOKEN"] = token_input
         st.session_state.show_save_notification = True
         # Show notification via JavaScript (no rerun needed)
         save_notification_js = """
@@ -2010,12 +2010,12 @@ if "ENC_TOKEN" not in st.session_state or not st.session_state.get("ENC_TOKEN"):
         st.info("ℹ Using most recently saved token")
     else:
         # Try environment variable
-    env_token = os.getenv("ENC_TOKEN")
-    if env_token:
-        st.session_state["ENC_TOKEN"] = env_token
-        st.info("ℹ Using token from environment variables")
-    else:
-        st.warning("⚠ Please enter your ENC_TOKEN to continue.")
+        env_token = os.getenv("ENC_TOKEN")
+        if env_token:
+            st.session_state["ENC_TOKEN"] = env_token
+            st.info("ℹ Using token from environment variables")
+        else:
+            st.warning("⚠ Please enter your ENC_TOKEN to continue.")
 
 # Token History Section
 st.markdown("---")
@@ -2086,12 +2086,12 @@ with st.expander("📜 Token History & Management", expanded=False):
                         if delete_token(token_val):
                             st.success("✓ Token deleted!")
                             st.rerun()
-else:
+                        else:
                             st.error("❌ Failed to delete token")
                 
                 st.markdown("---")
-    else:
-        st.info("📝 No saved tokens yet. Enter a token and click 'Save' to add it to history.")
+        else:
+            st.info("📝 No saved tokens yet. Enter a token and click 'Save' to add it to history.")
 
 st.markdown("---")
 
@@ -2333,14 +2333,14 @@ def get_zerodha_data(sdt,edt,token,timeframe):
         if not data or len(data) == 0:
             raise ValueError("No data available - token may be expired")
         
-    df = pd.DataFrame(data)
-    #print(df)
-    df.columns = ['Datetime', 'Open', 'High','Low', 'Close', 'Volume', 'OI']
+        df = pd.DataFrame(data)
+        #print(df)
+        df.columns = ['Datetime', 'Open', 'High','Low', 'Close', 'Volume', 'OI']
 
-    # Convert to datetime
-    df['Datetime'] = pd.to_datetime(df['Datetime'])
-    
-    return df
+        # Convert to datetime
+        df['Datetime'] = pd.to_datetime(df['Datetime'])
+        
+        return df
     except (KeyError, TypeError) as e:
         # Token expired or invalid response structure
         st.error("⚠️ **Token has been expired or is invalid. Please update your ENC_TOKEN in the Authentication section.**")
@@ -4154,11 +4154,11 @@ def generate_all_predictions(curr_datetime):
       
       ###########HOURLY##############
       if st.session_state.get("show_hourly", True):
-      st.info("📊 Processing Hourly data...")
+          st.info("📊 Processing Hourly data...")
           
-      #to achieve circular loop in hourly we should change time_slot loop according to the selection
-      start_datetime = curr_datetime.strftime("%Y-%m-%d")
-      #print(start_datetime)
+          #to achieve circular loop in hourly we should change time_slot loop according to the selection
+          start_datetime = curr_datetime.strftime("%Y-%m-%d")
+          #print(start_datetime)
           
           # Check if new time slot feature is enabled
           use_new_time_slot = st.session_state.get("use_new_time_slot", False)
@@ -4173,8 +4173,8 @@ def generate_all_predictions(curr_datetime):
               revised_datetime_slot_array = get_new_time_slot_datetimes(start_datetime, selected_time_slot)
           else:
               # Use original time slot feature
-      revised_datetime_slot_array = get_datetime_with_time(start_datetime, selected_time_slot, time_slots)
-      #print(revised_datetime_slot_array)
+              revised_datetime_slot_array = get_datetime_with_time(start_datetime, selected_time_slot, time_slots)
+          #print(revised_datetime_slot_array)
           
           # Check if we should show only previous 3 rows (performance optimization)
           show_normal = st.session_state.get("show_normal_rows", True)
@@ -4186,11 +4186,11 @@ def generate_all_predictions(curr_datetime):
                   # Original logic: Process first 4 rows: selected row (index 0) + 3 previous rows (index 1,2,3)
                   revised_datetime_slot_array = revised_datetime_slot_array[:4]
           
-      data_frames=[]
+          data_frames=[]
           selected_row_data = None
           previous_rows_data = []
-      progress_bar = st.progress(0)
-      total_slots = len(revised_datetime_slot_array)
+          progress_bar = st.progress(0)
+          total_slots = len(revised_datetime_slot_array)
           for idx, dt_ts_item in enumerate(revised_datetime_slot_array):
               # Handle tuple format (datetime_string, day_type) for new feature, or string for original
               if use_new_time_slot and isinstance(dt_ts_item, tuple):
@@ -4199,24 +4199,24 @@ def generate_all_predictions(curr_datetime):
                   dt_ts = dt_ts_item
                   day_type = None
               
-          rolling_date = datetime.strptime(dt_ts,"%Y-%m-%d %H:%M")
-          ts =  datetime.strftime(rolling_date,"%H:%M")
-          #print(curr_datetime,"curr_datetime")
-          #print(rolling_date,"rolling_date")
-          #print(ts,"ts")
-          if ts=="09:15":
-              result = inputs_final(ts,rolling_date,'60minute','60m')
+              rolling_date = datetime.strptime(dt_ts,"%Y-%m-%d %H:%M")
+              ts =  datetime.strftime(rolling_date,"%H:%M")
+              #print(curr_datetime,"curr_datetime")
+              #print(rolling_date,"rolling_date")
+              #print(ts,"ts")
+              if ts=="09:15":
+                  result = inputs_final(ts,rolling_date,'60minute','60m')
                   # For new time slot feature, use rolling_date (previous day), otherwise use curr_datetime
                   if use_new_time_slot:
                       # Use previous day's 5-minute data for 09:15
                       high_low_result = get_zerodha_data(rolling_date, rolling_date + timedelta(minutes=5), selected_ticker_key, "5minute")
                   else:
                       # Use current datetime for original feature
-              high_low_result = get_zerodha_data(curr_datetime ,curr_datetime + timedelta(minutes=5), selected_ticker_key, "5minute")
-              high = high_low_result.iloc[0,2] #get high from df
-              low = high_low_result.iloc[0,3] #get low from df
-          else:
-              result = inputs_final(ts,rolling_date,'60minute','60m')
+                      high_low_result = get_zerodha_data(curr_datetime ,curr_datetime + timedelta(minutes=5), selected_ticker_key, "5minute")
+                  high = high_low_result.iloc[0,2] #get high from df
+                  low = high_low_result.iloc[0,3] #get low from df
+              else:
+                  result = inputs_final(ts,rolling_date,'60minute','60m')
               #setting up 10:15 and getting data of 9:15, 11:15->10:15
               #revised_datetime = datetime.strptime(rolling_date.strftime("%Y-%m-%d") +" " + ts, "%Y-%m-%d %H:%M")
               past_hour_datetime = rolling_date - timedelta(minutes=60)
@@ -4316,8 +4316,8 @@ def generate_all_predictions(curr_datetime):
                   # Normal mode: add all rows
                   data_frames.append(row_data)
               
-          progress_bar.progress(int((idx + 1) / total_slots * 100))
-      progress_bar.empty()
+              progress_bar.progress(int((idx + 1) / total_slots * 100))
+          progress_bar.empty()
           
           # Build final DataFrame based on mode
           use_new_time_slot = st.session_state.get("use_new_time_slot", False)
@@ -4354,14 +4354,14 @@ def generate_all_predictions(curr_datetime):
                   averages_dict['date_stamp'] = 'Average (Previous 3 Rows)'
                   data_frames.append(averages_dict)
               
-      # Concatenate all DataFrames
-      hourly_df = pd.DataFrame(data_frames)
+              # Concatenate all DataFrames
+              hourly_df = pd.DataFrame(data_frames)
 
               # Check global toggle for showing rows or only average
               show_table_rows = st.session_state.get("show_table_rows", True)
               if not show_table_rows and not hourly_df.empty:
                   # Show only average row (calculate from all rows in hourly_df)
-      averages = hourly_df.mean(numeric_only=True)
+                  averages = hourly_df.mean(numeric_only=True)
                   averages['date_stamp'] = 'Average'
                   hourly_df = averages.to_frame().T
           else:
@@ -4378,7 +4378,7 @@ def generate_all_predictions(curr_datetime):
                   show_table_rows = st.session_state.get("show_table_rows", True)
                   if show_table_rows:
                       # Show all rows + average
-      hourly_df = pd.concat([hourly_df, averages.to_frame().T], ignore_index=True)
+                      hourly_df = pd.concat([hourly_df, averages.to_frame().T], ignore_index=True)
                   else:
                       # Show only average row
                       hourly_df = averages.to_frame().T
@@ -4406,8 +4406,8 @@ def generate_all_predictions(curr_datetime):
       #########################
       ###########DAILY##############
       if st.session_state.get("show_daily", True):
-      st.info("📊 Processing Daily data...")
-      data_frames=[]
+          st.info("📊 Processing Daily data...")
+          data_frames=[]
           
           # Check if new time slot feature is enabled
           use_new_time_slot = st.session_state.get("use_new_time_slot", False)
@@ -4419,7 +4419,7 @@ def generate_all_predictions(curr_datetime):
           else:
               st.markdown('<div class="section-heading">Daily Analysis</div>', unsafe_allow_html=True)
               # Get the last 7 weekdays and its previous weekday (includes selected date)
-      last_weekdays_with_previous = get_last_weekdays_with_previous(7,curr_datetime)
+              last_weekdays_with_previous = get_last_weekdays_with_previous(7,curr_datetime)
       
           # Check if we should show only previous 3 rows (performance optimization)
           show_normal = st.session_state.get("show_normal_rows", True)
@@ -4433,8 +4433,8 @@ def generate_all_predictions(curr_datetime):
           
           selected_row_data = None
           previous_rows_data = []
-      daily_progress = st.progress(0)
-      total_days = len(last_weekdays_with_previous)
+          daily_progress = st.progress(0)
+          total_days = len(last_weekdays_with_previous)
           
           # Get the time slot for daily analysis from session state (radio button keys)
           if use_new_time_slot:
@@ -4442,13 +4442,13 @@ def generate_all_predictions(curr_datetime):
           else:
               ts = st.session_state.get("time_slot_radio", time_slots[0])
           
-      for day_idx, (current, previous) in enumerate(last_weekdays_with_previous):
-          result = inputs_final(ts,current,'day',"1d")
-          high_low_result = get_zerodha_data(previous ,current, selected_ticker_key, "day")
-          #print(high_low_result)
-          high = high_low_result.iloc[0,2] #get high from df
-          low = high_low_result.iloc[0,3] #get low from df
-            
+          for day_idx, (current, previous) in enumerate(last_weekdays_with_previous):
+              result = inputs_final(ts,current,'day',"1d")
+              high_low_result = get_zerodha_data(previous ,current, selected_ticker_key, "day")
+              #print(high_low_result)
+              high = high_low_result.iloc[0,2] #get high from df
+              low = high_low_result.iloc[0,3] #get low from df
+              
               # Check if High/Low columns should be calculated (performance optimization)
               show_high_low = st.session_state.get("show_high_low_columns", True)
               
@@ -4506,24 +4506,24 @@ def generate_all_predictions(curr_datetime):
                   # Normal mode: add all rows
                   data_frames.append(row_data)
               
-          daily_progress.progress(int((day_idx + 1) / total_days * 100))
-      daily_progress.empty()
+              daily_progress.progress(int((day_idx + 1) / total_days * 100))
+          daily_progress.empty()
           
           # Build final DataFrame based on mode
           if use_new_time_slot:
               # New time slot feature: all rows are previous days, calculate average from all
-      daily_df = pd.DataFrame(data_frames)
+              daily_df = pd.DataFrame(data_frames)
 
               # Check global toggle for showing rows or only average
               show_table_rows = st.session_state.get("show_table_rows", True)
               
               if not daily_df.empty:
-      averages = daily_df.mean(numeric_only=True)
+                  averages = daily_df.mean(numeric_only=True)
                   averages['date_stamp'] = f'Average (from {len(daily_df)} previous days)'
                   
                   if show_table_rows:
                       # Show all rows + average
-      daily_df = pd.concat([daily_df, averages.to_frame().T], ignore_index=True)
+                      daily_df = pd.concat([daily_df, averages.to_frame().T], ignore_index=True)
                   else:
                       # Show only average row
                       daily_df = averages.to_frame().T
@@ -4572,8 +4572,8 @@ def generate_all_predictions(curr_datetime):
       ######################################
       ########### WEEKLY ##############
       if st.session_state.get("show_weekly", True):
-      st.info("📊 Processing Weekly data...")
-      data_frames=[]
+          st.info("📊 Processing Weekly data...")
+          data_frames=[]
           
           # Check if new time slot feature is enabled
           use_new_time_slot = st.session_state.get("use_new_time_slot", False)
@@ -4583,21 +4583,21 @@ def generate_all_predictions(curr_datetime):
           else:
               st.markdown('<div class="section-heading">Weekly Analysis</div>', unsafe_allow_html=True)
 
-      with st.spinner("Fetching weekly historical data..."):
-        last_100_days_data = get_zerodha_data(curr_datetime - timedelta(days=100) ,curr_datetime, selected_ticker_key, "week")
+          with st.spinner("Fetching weekly historical data..."):
+              last_100_days_data = get_zerodha_data(curr_datetime - timedelta(days=100) ,curr_datetime, selected_ticker_key, "week")
 
-      # Sort by datetime to ensure order
-      last_100_days_data = last_100_days_data.sort_values('Datetime')
+          # Sort by datetime to ensure order
+          last_100_days_data = last_100_days_data.sort_values('Datetime')
 
-      # Fetch the first available day of each week in the data
-      last_100_days_data['week'] = last_100_days_data['Datetime'].dt.isocalendar().week  # Add week number
-      last_100_days_data['year'] = last_100_days_data['Datetime'].dt.year               # Add year
-      first_working_days_of_week = last_100_days_data.groupby(['year', 'week']).agg({
-          'Datetime': 'first',  # Get the first date in the week
-          'High': 'max',        # Get the maximum value of 'High' column
-          'Low': 'min',         # Get the minimum value of 'Low' column
-          'Open' : 'first'
-      }).reset_index()
+          # Fetch the first available day of each week in the data
+          last_100_days_data['week'] = last_100_days_data['Datetime'].dt.isocalendar().week  # Add week number
+          last_100_days_data['year'] = last_100_days_data['Datetime'].dt.year               # Add year
+          first_working_days_of_week = last_100_days_data.groupby(['year', 'week']).agg({
+              'Datetime': 'first',  # Get the first date in the week
+              'High': 'max',        # Get the maximum value of 'High' column
+              'Low': 'min',         # Get the minimum value of 'Low' column
+              'Open' : 'first'
+          }).reset_index()
 
           if use_new_time_slot:
               # Exclude selected week (last week) + skip immediate 2 weeks = exclude last 3 weeks
@@ -4608,11 +4608,11 @@ def generate_all_predictions(curr_datetime):
               last_7_high_low_days = first_working_days_of_week.iloc[:-4].tail(8).iloc[::-1].head(7)
           else:
               # Original logic: get last 7 weeks
-      last_7_working_days = first_working_days_of_week.tail(7).iloc[::-1]
-      last_7_high_low_days = first_working_days_of_week.iloc[:-1].tail(8).iloc[::-1]
+              last_7_working_days = first_working_days_of_week.tail(7).iloc[::-1]
+              last_7_high_low_days = first_working_days_of_week.iloc[:-1].tail(8).iloc[::-1]
           
-      last_7_working_days = last_7_working_days.reset_index(drop=True)
-      last_7_high_low_days = last_7_high_low_days.reset_index(drop=True)
+          last_7_working_days = last_7_working_days.reset_index(drop=True)
+          last_7_high_low_days = last_7_high_low_days.reset_index(drop=True)
 
           # Check if we should show only previous 3 rows (performance optimization)
           show_normal = st.session_state.get("show_normal_rows", True)
@@ -4628,8 +4628,8 @@ def generate_all_predictions(curr_datetime):
 
           selected_row_data = None
           previous_rows_data = []
-      weekly_progress = st.progress(0)
-      total_weeks = len(last_7_working_days)
+          weekly_progress = st.progress(0)
+          total_weeks = len(last_7_working_days)
           
           # Get the time slot for weekly analysis from session state (radio button keys)
           if use_new_time_slot:
@@ -4637,10 +4637,10 @@ def generate_all_predictions(curr_datetime):
           else:
               ts = st.session_state.get("time_slot_radio", time_slots[0])
           
-      for index, work_day in enumerate(last_7_working_days.iterrows()):
-          work_day = work_day[1]  # Get the Series from tuple
-          result = inputs_final(ts,work_day['Datetime'],'day',"1wk")
-          
+          for index, work_day in enumerate(last_7_working_days.iterrows()):
+              work_day = work_day[1]  # Get the Series from tuple
+              result = inputs_final(ts,work_day['Datetime'],'day',"1wk")
+              
               # Ensure proper index alignment - use iloc for safe access
               # Both last_7_working_days and last_7_high_low_days are reversed, so indices align
               # For original logic, last_7_high_low_days has 8 items (shifted one back), but we use same index
@@ -4664,14 +4664,14 @@ def generate_all_predictions(curr_datetime):
               
               # Base data dictionary - Format: error_value = 2 decimals, other numeric columns = 6 decimals
               row_data = {
-              'date_stamp' : result['date_stamp'],
-              #'pressure_value' : result['pressure_value'],
+                  'date_stamp' : result['date_stamp'],
+                  #'pressure_value' : result['pressure_value'],
                   'error_value'  : round(float(result['error_value']), 2),
                   'high' : round(high_val, 6),
                   'low' : round(low_val, 6),
                   'Uptrend'  : round(uptrend_base, 6),
                   'Downtrend'  : round(downtrend_base, 6),
-              #'Open' : result['Open']
+                  #'Open' : result['Open']
               }
               
               # Only calculate High 1-3 and Low 1-3 when enabled (saves processing time)
@@ -4707,24 +4707,24 @@ def generate_all_predictions(curr_datetime):
                   # Normal mode: add all rows
                   data_frames.append(row_data)
               
-          weekly_progress.progress(int((index + 1) / total_weeks * 100))
-      weekly_progress.empty()
+              weekly_progress.progress(int((index + 1) / total_weeks * 100))
+          weekly_progress.empty()
           
           # Build final DataFrame based on mode
           if use_new_time_slot:
               # New time slot feature: all rows are previous weeks, calculate average from all
-      weekly_df = pd.DataFrame(data_frames)
+              weekly_df = pd.DataFrame(data_frames)
 
               # Check global toggle for showing rows or only average
               show_table_rows = st.session_state.get("show_table_rows", True)
               
               if not weekly_df.empty:
-      averages = weekly_df.mean(numeric_only=True)
+                  averages = weekly_df.mean(numeric_only=True)
                   averages['date_stamp'] = f'Average (from {len(weekly_df)} previous weeks)'
                   
                   if show_table_rows:
                       # Show all rows + average
-      weekly_df = pd.concat([weekly_df, averages.to_frame().T], ignore_index=True)
+                      weekly_df = pd.concat([weekly_df, averages.to_frame().T], ignore_index=True)
                   else:
                       # Show only average row
                       weekly_df = averages.to_frame().T
@@ -4773,8 +4773,8 @@ def generate_all_predictions(curr_datetime):
       # ######################################
       ########### MONTHLY ##############
       if st.session_state.get("show_monthly", True):
-      st.info("📊 Processing Monthly data...")
-      data_frames=[]
+          st.info("📊 Processing Monthly data...")
+          data_frames=[]
           
           # Check if new time slot feature is enabled
           use_new_time_slot = st.session_state.get("use_new_time_slot", False)
@@ -4784,53 +4784,53 @@ def generate_all_predictions(curr_datetime):
           else:
               st.markdown('<div class="section-heading">Monthly Analysis</div>', unsafe_allow_html=True)
 
-      ##repeat logic in inputs_final also
-      st_date = curr_datetime-timedelta(days=6000) #1mo =6000
-      ed_date = curr_datetime+timedelta(days=1)
-      current_start_date = st_date
-      all_data = []
-      monthly_fetch_progress = st.progress(0)
-      estimated_iterations = 60  # Rough estimate
-      iteration_count = 0
-      while current_start_date < ed_date:
-          # Calculate the end date for the current slice (up to slice_days)
-          current_end_date = current_start_date + timedelta(days=100)
-                    
-          # Ensure the current slice does not go beyond the original end date
-          if current_end_date > ed_date:
-              current_end_date = ed_date
-          
-          # Process the current slice of data
-          mid_data = get_zerodha_data(current_start_date,current_end_date,selected_ticker_key, "day")
-          all_data.append(mid_data)
-          iteration_count += 1
-          if iteration_count <= estimated_iterations:
-              monthly_fetch_progress.progress(min(int(iteration_count / estimated_iterations * 50), 50))
-          
-          # Move to the next slice
-          current_start_date = current_end_date + timedelta(days=1)
+          ##repeat logic in inputs_final also
+          st_date = curr_datetime-timedelta(days=6000) #1mo =6000
+          ed_date = curr_datetime+timedelta(days=1)
+          current_start_date = st_date
+          all_data = []
+          monthly_fetch_progress = st.progress(0)
+          estimated_iterations = 60  # Rough estimate
+          iteration_count = 0
+          while current_start_date < ed_date:
+              # Calculate the end date for the current slice (up to slice_days)
+              current_end_date = current_start_date + timedelta(days=100)
+                        
+              # Ensure the current slice does not go beyond the original end date
+              if current_end_date > ed_date:
+                  current_end_date = ed_date
+              
+              # Process the current slice of data
+              mid_data = get_zerodha_data(current_start_date,current_end_date,selected_ticker_key, "day")
+              all_data.append(mid_data)
+              iteration_count += 1
+              if iteration_count <= estimated_iterations:
+                  monthly_fetch_progress.progress(min(int(iteration_count / estimated_iterations * 50), 50))
+              
+              # Move to the next slice
+              current_start_date = current_end_date + timedelta(days=1)
 
-      monthly_fetch_progress.progress(50)
-      data = pd.concat(all_data, ignore_index=True)
+          monthly_fetch_progress.progress(50)
+          data = pd.concat(all_data, ignore_index=True)
 
-      # Add 'Year' and 'Month' columns for grouping
-      data['Year'] = data['Datetime'].dt.year
-      data['Month'] = data['Datetime'].dt.month
-      data['Weekday'] = data['Datetime'].dt.weekday  # Monday=0, Sunday=6
+          # Add 'Year' and 'Month' columns for grouping
+          data['Year'] = data['Datetime'].dt.year
+          data['Month'] = data['Datetime'].dt.month
+          data['Weekday'] = data['Datetime'].dt.weekday  # Monday=0, Sunday=6
 
-      # Filter for weekdays (Monday to Friday)
-      data = data[data['Weekday'] < 5]
+          # Filter for weekdays (Monday to Friday)
+          data = data[data['Weekday'] < 5]
 
-      # Group by year and month, and get the first available weekday
-      data = data.groupby(['Year', 'Month']).agg({
-                'Datetime': 'first',  # Get the first date in the week
-                'High': 'max',        # Get the maximum value of 'High' column
-                'Low': 'min',         # Get the minimum value of 'Low' column
-            }).reset_index()
+          # Group by year and month, and get the first available weekday
+          data = data.groupby(['Year', 'Month']).agg({
+                    'Datetime': 'first',  # Get the first date in the week
+                    'High': 'max',        # Get the maximum value of 'High' column
+                    'Low': 'min',         # Get the minimum value of 'Low' column
+                }).reset_index()
 
-      # Keep only the relevant columns
-      data = data[['Datetime' ,'High', 'Low']]
-            ##repeat logic in inputs_final also
+          # Keep only the relevant columns
+          data = data[['Datetime' ,'High', 'Low']]
+          ##repeat logic in inputs_final also
 
           if use_new_time_slot:
               # Exclude selected month (last month) + skip immediate 2 months = exclude last 3 months
@@ -4844,10 +4844,10 @@ def generate_all_predictions(curr_datetime):
               last_7_high_low_month_days = last_7_high_low_month_days.reset_index(drop=True)
           else:
               # Original logic: get last 7 months
-      last_7_working_months = data.tail(7).iloc[::-1]
-      last_7_high_low_month_days = data.iloc[:-1].tail(8).iloc[::-1]
-      last_7_working_months = last_7_working_months.reset_index(drop=True)
-      last_7_high_low_month_days = last_7_high_low_month_days.reset_index(drop=True)
+              last_7_working_months = data.tail(7).iloc[::-1]
+              last_7_high_low_month_days = data.iloc[:-1].tail(8).iloc[::-1]
+              last_7_working_months = last_7_working_months.reset_index(drop=True)
+              last_7_high_low_month_days = last_7_high_low_month_days.reset_index(drop=True)
 
           # Check if we should show only previous 3 rows (performance optimization)
           show_normal = st.session_state.get("show_normal_rows", True)
@@ -4864,9 +4864,9 @@ def generate_all_predictions(curr_datetime):
 
           selected_row_data = None
           previous_rows_data = []
-      # Print the results
-      monthly_progress = st.progress(50)
-      total_months = len(last_7_working_months)
+          # Print the results
+          monthly_progress = st.progress(50)
+          total_months = len(last_7_working_months)
           
           # Get the time slot for monthly analysis from session state (radio button keys)
           if use_new_time_slot:
@@ -4874,11 +4874,11 @@ def generate_all_predictions(curr_datetime):
           else:
               ts = st.session_state.get("time_slot_radio", time_slots[0])
           
-      for index, work_day in enumerate(last_7_working_months.iterrows()):
-          work_day = work_day[1]  # Get the Series from tuple
-          
+          for index, work_day in enumerate(last_7_working_months.iterrows()):
+              work_day = work_day[1]  # Get the Series from tuple
+              
               # Use '1mo' timeframe for both cases (processing months)
-          result = inputs_final(ts,work_day['Datetime'],'day',"1mo")
+              result = inputs_final(ts,work_day['Datetime'],'day',"1mo")
           
               # Ensure proper index alignment - use iloc for safe access
               # Both last_7_working_months and last_7_high_low_month_days are reversed, so indices align
@@ -4947,23 +4947,23 @@ def generate_all_predictions(curr_datetime):
                   data_frames.append(row_data)
               
           monthly_progress.progress(50 + int((index + 1) / total_months * 50))
-      monthly_progress.empty()
+          monthly_progress.empty()
           
           # Build final DataFrame based on mode
           if use_new_time_slot:
               # New time slot feature: all rows are previous months, calculate average from all
-      monthly_df = pd.DataFrame(data_frames)
+              monthly_df = pd.DataFrame(data_frames)
 
               # Check global toggle for showing rows or only average
               show_table_rows = st.session_state.get("show_table_rows", True)
               
               if not monthly_df.empty:
-      averages = monthly_df.mean(numeric_only=True)
+                  averages = monthly_df.mean(numeric_only=True)
                   averages['date_stamp'] = f'Average (from {len(monthly_df)} previous months)'
                   
                   if show_table_rows:
                       # Show all rows + average
-      monthly_df = pd.concat([monthly_df, averages.to_frame().T], ignore_index=True)
+                      monthly_df = pd.concat([monthly_df, averages.to_frame().T], ignore_index=True)
                   else:
                       # Show only average row
                       monthly_df = averages.to_frame().T
@@ -5019,11 +5019,11 @@ def generate_all_predictions(curr_datetime):
   if show_summary:
       # Get the last row of each DataFrame (only include non-empty DataFrames)
       last_rows = [df.tail(1) for df in [hourly_df,daily_df,weekly_df,monthly_df] if not df.empty]
-  # Combine them into a new DataFrame
+      # Combine them into a new DataFrame
       if last_rows:
-  averages_df = pd.concat(last_rows, ignore_index=True)
-  # Rename specific columns
-  averages_df = averages_df.rename(columns={'high': 'resistence', 'low': 'support'})
+          averages_df = pd.concat(last_rows, ignore_index=True)
+          # Rename specific columns
+          averages_df = averages_df.rename(columns={'high': 'resistence', 'low': 'support'})
           st.markdown('<div class="section-heading">Summary Averages</div>', unsafe_allow_html=True)
           # Filter columns based on show_all_columns toggle
           averages_df_display = filter_columns(averages_df)
