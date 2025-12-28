@@ -2310,28 +2310,48 @@ def get_zerodha_data(sdt,edt,token,timeframe):
         response = session.get(url, params=param, headers=header)
         
         # Check HTTP status code
-        if response.status_code != 200:
-            raise ValueError("Token expired or invalid")
+        if response.status_code == 401 or response.status_code == 403:
+            # These are authentication errors
+            st.error("⚠️ **Token has been expired or is invalid. Please update your ENC_TOKEN in the Authentication section.**")
+            st.stop()
+        elif response.status_code != 200:
+            # Other HTTP errors
+            st.error(f"⚠️ **API returned status code {response.status_code}. Please try again later.**")
+            st.stop()
         
         response_json = response.json()
         
-        # Check if response contains error message
+        # Check if response contains error message - only treat as token error if it's auth-related
         if "error" in response_json:
-            error_msg = response_json.get("error", "Token expired or invalid")
-            raise ValueError(f"API Error: {error_msg}")
+            error_msg = response_json.get("error", "")
+            error_lower = error_msg.lower()
+            # Only treat as token error if the error message indicates authentication issues
+            if any(keyword in error_lower for keyword in ["token", "unauthorized", "forbidden", "authentication", "expired", "invalid"]):
+                st.error("⚠️ **Token has been expired or is invalid. Please update your ENC_TOKEN in the Authentication section.**")
+                st.stop()
+            else:
+                # Other API errors (rate limit, invalid request, etc.)
+                st.warning(f"⚠️ **API Error: {error_msg}**")
+                # Return empty DataFrame instead of stopping
+                return pd.DataFrame(columns=['Datetime', 'Open', 'High', 'Low', 'Close', 'Volume', 'OI'])
         
         # Check if response has data structure
         if response_json.get("data") is None:
-            raise ValueError("Token expired or invalid - no data in response")
+            # No data might mean no data available for date range, not necessarily token issue
+            st.warning("⚠️ **No data available for the selected date range. This might be normal for weekends/holidays.**")
+            return pd.DataFrame(columns=['Datetime', 'Open', 'High', 'Low', 'Close', 'Volume', 'OI'])
         
         # Check if candles data exists
         if "candles" not in response_json.get("data", {}):
-            raise ValueError("Token expired or invalid - candles data missing")
+            # Missing candles might mean no data, not necessarily token issue
+            st.warning("⚠️ **No candle data available for the selected date range.**")
+            return pd.DataFrame(columns=['Datetime', 'Open', 'High', 'Low', 'Close', 'Volume', 'OI'])
         
         data = response_json["data"]["candles"]
         
         if not data or len(data) == 0:
-            raise ValueError("No data available - token may be expired")
+            # Empty data is normal for weekends/holidays/future dates, not a token issue
+            return pd.DataFrame(columns=['Datetime', 'Open', 'High', 'Low', 'Close', 'Volume', 'OI'])
         
         df = pd.DataFrame(data)
         #print(df)
@@ -2341,26 +2361,18 @@ def get_zerodha_data(sdt,edt,token,timeframe):
         df['Datetime'] = pd.to_datetime(df['Datetime'])
         
         return df
-    except (KeyError, TypeError) as e:
-        # Token expired or invalid response structure
-        st.error("⚠️ **Token has been expired or is invalid. Please update your ENC_TOKEN in the Authentication section.**")
-        st.stop()
-    except ValueError as e:
-        # Token expired or invalid response
-        error_msg = str(e)
-        if "expired" in error_msg.lower() or "invalid" in error_msg.lower() or "token" in error_msg.lower():
-            st.error("⚠️ **Token has been expired or is invalid. Please update your ENC_TOKEN in the Authentication section.**")
-        else:
-            st.error(f"⚠️ **{error_msg}**")
-        st.stop()
     except requests.exceptions.RequestException as e:
         # Network or request errors
         st.error(f"⚠️ **Network error: {str(e)}. Please check your internet connection.**")
         st.stop()
+    except (KeyError, TypeError) as e:
+        # Response structure issues - might be API change, not necessarily token
+        st.warning(f"⚠️ **Unexpected API response format. Error: {str(e)}. Please try again or check if the API structure has changed.**")
+        return pd.DataFrame(columns=['Datetime', 'Open', 'High', 'Low', 'Close', 'Volume', 'OI'])
     except Exception as e:
-        # Any other unexpected errors - assume token issue
-        st.error("⚠️ **Token has been expired or is invalid. Please update your ENC_TOKEN in the Authentication section.**")
-        st.stop()
+        # Any other unexpected errors - log but don't assume token issue
+        st.warning(f"⚠️ **Unexpected error: {str(e)}. Please try again.**")
+        return pd.DataFrame(columns=['Datetime', 'Open', 'High', 'Low', 'Close', 'Volume', 'OI'])
 
 # In[3]:
 start_time = time.strftime('%X %x %Z')
@@ -4213,6 +4225,11 @@ def generate_all_predictions(curr_datetime):
                   else:
                       # Use current datetime for original feature
                       high_low_result = get_zerodha_data(curr_datetime ,curr_datetime + timedelta(minutes=5), selected_ticker_key, "5minute")
+                  
+                  if high_low_result.empty:
+                      # st.warning(f"No 5-minute data found for {ts}. Skipping...")
+                      continue
+                      
                   high = high_low_result.iloc[0,2] #get high from df
                   low = high_low_result.iloc[0,3] #get low from df
               else:
@@ -4223,6 +4240,11 @@ def generate_all_predictions(curr_datetime):
               #print(past_hour_datetime,"past_hour_datetime")
               #prev_day_of_revise_date = get_previous_weekday(revised_datetime) - timedelta(minutes=60)
               high_low_result = get_zerodha_data(past_hour_datetime, rolling_date, selected_ticker_key, "60minute")
+              
+              if high_low_result.empty:
+                  # st.warning(f"No 60-minute data found for {past_hour_datetime} to {rolling_date}. Skipping...")
+                  continue
+                  
               high = high_low_result.iloc[0,2] #get high from df
               low = high_low_result.iloc[0,3] #get low from df
               # Check if High/Low columns should be calculated (performance optimization)
@@ -4445,6 +4467,10 @@ def generate_all_predictions(curr_datetime):
           for day_idx, (current, previous) in enumerate(last_weekdays_with_previous):
               result = inputs_final(ts,current,'day',"1d")
               high_low_result = get_zerodha_data(previous ,current, selected_ticker_key, "day")
+              
+              if high_low_result.empty:
+                  continue
+
               #print(high_low_result)
               high = high_low_result.iloc[0,2] #get high from df
               low = high_low_result.iloc[0,3] #get low from df
