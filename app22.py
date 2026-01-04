@@ -2397,11 +2397,11 @@ def construct_df_fold_price(df, fold_num):
   df_fold['data_price'] = np.append(data_price_np_arr, [np.nan])
   if fold_num == 1:
     df_fold['price'] = df_fold['data_price'].shift(-8)
-    df_fold['diff'] = df_fold['price'].rolling(window=2).apply(np.diff) 
+    df_fold['diff'] = df_fold['price'].rolling(window=2).apply(lambda x: float(np.diff(x)[0]) if len(x) == 2 and not pd.isna(x).any() else np.nan) 
   elif fold_num == 2:
     df_fold['price'] = df_fold['data_price'].shift(-7)
     df_fold['price'].iloc[df_fold_shape_0 - 8] = np.nan
-    df_fold['diff'] = df_fold['price'].rolling(window=2).apply(np.diff)
+    df_fold['diff'] = df_fold['price'].rolling(window=2).apply(lambda x: float(np.diff(x)[0]) if len(x) == 2 and not pd.isna(x).any() else np.nan)
     # Making the last difference element at index 82 as np.nan as it is not necessary
     df_fold['diff'][82] = np.nan
   elif fold_num in range(3,10):
@@ -2411,7 +2411,7 @@ def construct_df_fold_price(df, fold_num):
     nan_list = [np.nan for i in range(nan_count)]
     nan_index = [82+i for i in range(nan_count)]
     df_fold['price'].iloc[nan_index] = nan_list
-    df_fold['diff'] = df_fold['price'].rolling(window=2).apply(np.diff)
+    df_fold['diff'] = df_fold['price'].rolling(window=2).apply(lambda x: float(np.diff(x)[0]) if len(x) == 2 and not pd.isna(x).any() else np.nan)
   else:
     print("Enter valid fold number within the range of 1 to 9")
   return df_fold
@@ -2421,16 +2421,16 @@ def construct_df_fold_diff(df, fold_num):
   # Input data df has 90 rows & fold_num in the range of 1 to 9
   df_fold = df.copy()
   df_fold_shape_0 = df_fold.shape[0]
-  df_fold['data_diff'] = df_fold['data'].rolling(window=2).apply(np.diff)
+  df_fold['data_diff'] = df_fold['data'].rolling(window=2).apply(lambda x: float(np.diff(x)[0]) if len(x) == 2 and not pd.isna(x).any() else np.nan)
   data_diff_np_arr = df_fold['data_diff'].drop([0],axis=0).values.flatten()
   df_fold['data_diff'] = np.append(data_diff_np_arr, [np.nan])
   if fold_num == 1:
     df_fold['price_diff'] = df_fold['data_diff'].shift(-8)
-    df_fold['diff'] = df_fold['price_diff'].rolling(window=2).apply(np.diff) 
+    df_fold['diff'] = df_fold['price_diff'].rolling(window=2).apply(lambda x: float(np.diff(x)[0]) if len(x) == 2 and not pd.isna(x).any() else np.nan) 
   elif fold_num == 2:
     df_fold['price_diff'] = df_fold['data_diff'].shift(-7)
     df_fold['price_diff'].iloc[df_fold_shape_0 - 8] = np.nan
-    df_fold['diff'] = df_fold['price_diff'].rolling(window=2).apply(np.diff)
+    df_fold['diff'] = df_fold['price_diff'].rolling(window=2).apply(lambda x: float(np.diff(x)[0]) if len(x) == 2 and not pd.isna(x).any() else np.nan)
     # Making the last difference element at index 82 as np.nan as it is not necessary
     df_fold['diff'][82] = np.nan
   elif fold_num in range(3,10):
@@ -2440,7 +2440,7 @@ def construct_df_fold_diff(df, fold_num):
     nan_list = [np.nan for i in range(nan_count)]
     nan_index = [82+i for i in range(nan_count)]
     df_fold['price_diff'].iloc[nan_index] = nan_list
-    df_fold['diff'] = df_fold['price_diff'].rolling(window=2).apply(np.diff)
+    df_fold['diff'] = df_fold['price_diff'].rolling(window=2).apply(lambda x: float(np.diff(x)[0]) if len(x) == 2 and not pd.isna(x).any() else np.nan)
   else:
     print("Enter valid fold number within the range of 1 to 9")
   return df_fold
