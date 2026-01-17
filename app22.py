@@ -2194,6 +2194,15 @@ show_table_rows = st.sidebar.toggle(
 )
 st.session_state.show_table_rows = show_table_rows
 
+# Toggle to include/exclude the Average row when showing table rows
+show_average_row = st.sidebar.toggle(
+    "Show Average Row",
+    value=st.session_state.get("show_average_row", True),
+    key="show_average_row_toggle",
+    help="Enable: Append 'Average' row at the bottom of the Hourly table. Disable: Do not append the average row."
+)
+st.session_state.show_average_row = show_average_row
+
 # Checkboxes for Analysis Sections
 st.sidebar.markdown("### Analysis Sections")
 show_hourly = st.sidebar.checkbox(
@@ -2310,28 +2319,48 @@ def get_zerodha_data(sdt,edt,token,timeframe):
         response = session.get(url, params=param, headers=header)
         
         # Check HTTP status code
-        if response.status_code != 200:
-            raise ValueError("Token expired or invalid")
+        if response.status_code == 401 or response.status_code == 403:
+            # These are authentication errors
+            st.error("⚠️ **Token has been expired or is invalid. Please update your ENC_TOKEN in the Authentication section.**")
+            st.stop()
+        elif response.status_code != 200:
+            # Other HTTP errors
+            st.error(f"⚠️ **API returned status code {response.status_code}. Please try again later.**")
+            st.stop()
         
         response_json = response.json()
         
-        # Check if response contains error message
+        # Check if response contains error message - only treat as token error if it's auth-related
         if "error" in response_json:
-            error_msg = response_json.get("error", "Token expired or invalid")
-            raise ValueError(f"API Error: {error_msg}")
+            error_msg = response_json.get("error", "")
+            error_lower = error_msg.lower()
+            # Only treat as token error if the error message indicates authentication issues
+            if any(keyword in error_lower for keyword in ["token", "unauthorized", "forbidden", "authentication", "expired", "invalid"]):
+                st.error("⚠️ **Token has been expired or is invalid. Please update your ENC_TOKEN in the Authentication section.**")
+                st.stop()
+            else:
+                # Other API errors (rate limit, invalid request, etc.)
+                st.warning(f"⚠️ **API Error: {error_msg}**")
+                # Return empty DataFrame instead of stopping
+                return pd.DataFrame(columns=['Datetime', 'Open', 'High', 'Low', 'Close', 'Volume', 'OI'])
         
         # Check if response has data structure
         if response_json.get("data") is None:
-            raise ValueError("Token expired or invalid - no data in response")
+            # No data might mean no data available for date range, not necessarily token issue
+            st.warning("⚠️ **No data available for the selected date range. This might be normal for weekends/holidays.**")
+            return pd.DataFrame(columns=['Datetime', 'Open', 'High', 'Low', 'Close', 'Volume', 'OI'])
         
         # Check if candles data exists
         if "candles" not in response_json.get("data", {}):
-            raise ValueError("Token expired or invalid - candles data missing")
+            # Missing candles might mean no data, not necessarily token issue
+            st.warning("⚠️ **No candle data available for the selected date range.**")
+            return pd.DataFrame(columns=['Datetime', 'Open', 'High', 'Low', 'Close', 'Volume', 'OI'])
         
         data = response_json["data"]["candles"]
         
         if not data or len(data) == 0:
-            raise ValueError("No data available - token may be expired")
+            # Empty data is normal for weekends/holidays/future dates, not a token issue
+            return pd.DataFrame(columns=['Datetime', 'Open', 'High', 'Low', 'Close', 'Volume', 'OI'])
         
         df = pd.DataFrame(data)
         #print(df)
@@ -2341,26 +2370,18 @@ def get_zerodha_data(sdt,edt,token,timeframe):
         df['Datetime'] = pd.to_datetime(df['Datetime'])
         
         return df
-    except (KeyError, TypeError) as e:
-        # Token expired or invalid response structure
-        st.error("⚠️ **Token has been expired or is invalid. Please update your ENC_TOKEN in the Authentication section.**")
-        st.stop()
-    except ValueError as e:
-        # Token expired or invalid response
-        error_msg = str(e)
-        if "expired" in error_msg.lower() or "invalid" in error_msg.lower() or "token" in error_msg.lower():
-            st.error("⚠️ **Token has been expired or is invalid. Please update your ENC_TOKEN in the Authentication section.**")
-        else:
-            st.error(f"⚠️ **{error_msg}**")
-        st.stop()
     except requests.exceptions.RequestException as e:
         # Network or request errors
         st.error(f"⚠️ **Network error: {str(e)}. Please check your internet connection.**")
         st.stop()
+    except (KeyError, TypeError) as e:
+        # Response structure issues - might be API change, not necessarily token
+        st.warning(f"⚠️ **Unexpected API response format. Error: {str(e)}. Please try again or check if the API structure has changed.**")
+        return pd.DataFrame(columns=['Datetime', 'Open', 'High', 'Low', 'Close', 'Volume', 'OI'])
     except Exception as e:
-        # Any other unexpected errors - assume token issue
-        st.error("⚠️ **Token has been expired or is invalid. Please update your ENC_TOKEN in the Authentication section.**")
-        st.stop()
+        # Any other unexpected errors - log but don't assume token issue
+        st.warning(f"⚠️ **Unexpected error: {str(e)}. Please try again.**")
+        return pd.DataFrame(columns=['Datetime', 'Open', 'High', 'Low', 'Close', 'Volume', 'OI'])
 
 # In[3]:
 start_time = time.strftime('%X %x %Z')
@@ -2376,11 +2397,11 @@ def construct_df_fold_price(df, fold_num):
   df_fold['data_price'] = np.append(data_price_np_arr, [np.nan])
   if fold_num == 1:
     df_fold['price'] = df_fold['data_price'].shift(-8)
-    df_fold['diff'] = df_fold['price'].rolling(window=2).apply(np.diff) 
+    df_fold['diff'] = df_fold['price'].rolling(window=2).apply(lambda x: float(np.diff(x)[0]) if len(x) == 2 and not pd.isna(x).any() else np.nan) 
   elif fold_num == 2:
     df_fold['price'] = df_fold['data_price'].shift(-7)
     df_fold['price'].iloc[df_fold_shape_0 - 8] = np.nan
-    df_fold['diff'] = df_fold['price'].rolling(window=2).apply(np.diff)
+    df_fold['diff'] = df_fold['price'].rolling(window=2).apply(lambda x: float(np.diff(x)[0]) if len(x) == 2 and not pd.isna(x).any() else np.nan)
     # Making the last difference element at index 82 as np.nan as it is not necessary
     df_fold['diff'][82] = np.nan
   elif fold_num in range(3,10):
@@ -2390,7 +2411,7 @@ def construct_df_fold_price(df, fold_num):
     nan_list = [np.nan for i in range(nan_count)]
     nan_index = [82+i for i in range(nan_count)]
     df_fold['price'].iloc[nan_index] = nan_list
-    df_fold['diff'] = df_fold['price'].rolling(window=2).apply(np.diff)
+    df_fold['diff'] = df_fold['price'].rolling(window=2).apply(lambda x: float(np.diff(x)[0]) if len(x) == 2 and not pd.isna(x).any() else np.nan)
   else:
     print("Enter valid fold number within the range of 1 to 9")
   return df_fold
@@ -2400,16 +2421,16 @@ def construct_df_fold_diff(df, fold_num):
   # Input data df has 90 rows & fold_num in the range of 1 to 9
   df_fold = df.copy()
   df_fold_shape_0 = df_fold.shape[0]
-  df_fold['data_diff'] = df_fold['data'].rolling(window=2).apply(np.diff)
+  df_fold['data_diff'] = df_fold['data'].rolling(window=2).apply(lambda x: float(np.diff(x)[0]) if len(x) == 2 and not pd.isna(x).any() else np.nan)
   data_diff_np_arr = df_fold['data_diff'].drop([0],axis=0).values.flatten()
   df_fold['data_diff'] = np.append(data_diff_np_arr, [np.nan])
   if fold_num == 1:
     df_fold['price_diff'] = df_fold['data_diff'].shift(-8)
-    df_fold['diff'] = df_fold['price_diff'].rolling(window=2).apply(np.diff) 
+    df_fold['diff'] = df_fold['price_diff'].rolling(window=2).apply(lambda x: float(np.diff(x)[0]) if len(x) == 2 and not pd.isna(x).any() else np.nan) 
   elif fold_num == 2:
     df_fold['price_diff'] = df_fold['data_diff'].shift(-7)
     df_fold['price_diff'].iloc[df_fold_shape_0 - 8] = np.nan
-    df_fold['diff'] = df_fold['price_diff'].rolling(window=2).apply(np.diff)
+    df_fold['diff'] = df_fold['price_diff'].rolling(window=2).apply(lambda x: float(np.diff(x)[0]) if len(x) == 2 and not pd.isna(x).any() else np.nan)
     # Making the last difference element at index 82 as np.nan as it is not necessary
     df_fold['diff'][82] = np.nan
   elif fold_num in range(3,10):
@@ -2419,7 +2440,7 @@ def construct_df_fold_diff(df, fold_num):
     nan_list = [np.nan for i in range(nan_count)]
     nan_index = [82+i for i in range(nan_count)]
     df_fold['price_diff'].iloc[nan_index] = nan_list
-    df_fold['diff'] = df_fold['price_diff'].rolling(window=2).apply(np.diff)
+    df_fold['diff'] = df_fold['price_diff'].rolling(window=2).apply(lambda x: float(np.diff(x)[0]) if len(x) == 2 and not pd.isna(x).any() else np.nan)
   else:
     print("Enter valid fold number within the range of 1 to 9")
   return df_fold
@@ -4068,7 +4089,13 @@ def get_new_time_slot_datetimes(date_str, selected_time):
             current_time = datetime.strptime(time_str, '%H:%M').time()
             current_datetime = datetime.combine(p1, current_time)
             result.append((current_datetime.strftime('%Y-%m-%d %H:%M'), 'p1'))
-            
+        
+        # p2 (Day before yesterday): 15:15
+        for time_str in ["15:15"]:
+            current_time = datetime.strptime(time_str, '%H:%M').time()
+            current_datetime = datetime.combine(p2, current_time)
+            result.append((current_datetime.strftime('%Y-%m-%d %H:%M'), 'p2'))
+
     elif selected_time == "15:15":
         # c1 (Current day): 9:15
         present_time = datetime.strptime("09:15", '%H:%M').time()
@@ -4116,7 +4143,7 @@ def get_datetime_with_time(date_str, selected_time, time_slots):
         day_before = day_before - timedelta(days=(day_before.weekday() - 4))  # 4 = Friday
     
     # Continue with the previous day's time slots
-    for i in range(len(time_slots) - 1, index, -1):
+    for i in range(len(time_slots) - 1, index - 1, -1):
         current_time_str = time_slots[i]
         current_time = datetime.strptime(current_time_str, '%H:%M').time()
         current_datetime = datetime.combine(day_before, current_time)
@@ -4158,6 +4185,7 @@ def generate_all_predictions(curr_datetime):
           
           #to achieve circular loop in hourly we should change time_slot loop according to the selection
           start_datetime = curr_datetime.strftime("%Y-%m-%d")
+          selected_main_date = datetime.strptime(start_datetime, "%Y-%m-%d").date()
           #print(start_datetime)
           
           # Check if new time slot feature is enabled
@@ -4178,16 +4206,23 @@ def generate_all_predictions(curr_datetime):
           
           # Check if we should show only previous 3 rows (performance optimization)
           show_normal = st.session_state.get("show_normal_rows", True)
+          
+          # Target count for New Time Slot feature (to handle missing data like holidays)
+          target_valid_rows_new_feature = 3 if (not show_normal and use_new_time_slot) else None
+          
           if not show_normal:
               if use_new_time_slot:
-                  # For new time slot: limit to first 3 time slots for performance
-                  revised_datetime_slot_array = revised_datetime_slot_array[:3]
+                  # For new time slot: DO NOT slice here. We need to iterate until we find enough VALID rows.
+                  # This fixes the issue where holidays/missing data caused empty tables.
+                  pass 
               else:
-                  # Original logic: Process first 4 rows: selected row (index 0) + 3 previous rows (index 1,2,3)
-                  revised_datetime_slot_array = revised_datetime_slot_array[:4]
+                  # Original feature: DO NOT slice here. We want selected row + previous 3 rows,
+                  # even if they fall on the previous day. We'll pick them dynamically in the loop.
+                  pass
           
           data_frames=[]
           selected_row_data = None
+          selected_row_date = None
           previous_rows_data = []
           progress_bar = st.progress(0)
           total_slots = len(revised_datetime_slot_array)
@@ -4206,25 +4241,22 @@ def generate_all_predictions(curr_datetime):
               #print(ts,"ts")
               if ts=="09:15":
                   result = inputs_final(ts,rolling_date,'60minute','60m')
-                  # For new time slot feature, use rolling_date (previous day), otherwise use curr_datetime
-                  if use_new_time_slot:
-                      # Use previous day's 5-minute data for 09:15
-                      high_low_result = get_zerodha_data(rolling_date, rolling_date + timedelta(minutes=5), selected_ticker_key, "5minute")
-                  else:
-                      # Use current datetime for original feature
-                      high_low_result = get_zerodha_data(curr_datetime ,curr_datetime + timedelta(minutes=5), selected_ticker_key, "5minute")
+                  high_low_result = get_zerodha_data(rolling_date, rolling_date + timedelta(minutes=5), selected_ticker_key, "5minute")
+                  if high_low_result.empty:
+                      high_low_result = get_zerodha_data(rolling_date, rolling_date + timedelta(minutes=60), selected_ticker_key, "60minute")
+                  if high_low_result.empty:
+                      continue
                   high = high_low_result.iloc[0,2] #get high from df
                   low = high_low_result.iloc[0,3] #get low from df
               else:
                   result = inputs_final(ts,rolling_date,'60minute','60m')
-              #setting up 10:15 and getting data of 9:15, 11:15->10:15
-              #revised_datetime = datetime.strptime(rolling_date.strftime("%Y-%m-%d") +" " + ts, "%Y-%m-%d %H:%M")
-              past_hour_datetime = rolling_date - timedelta(minutes=60)
-              #print(past_hour_datetime,"past_hour_datetime")
-              #prev_day_of_revise_date = get_previous_weekday(revised_datetime) - timedelta(minutes=60)
-              high_low_result = get_zerodha_data(past_hour_datetime, rolling_date, selected_ticker_key, "60minute")
-              high = high_low_result.iloc[0,2] #get high from df
-              low = high_low_result.iloc[0,3] #get low from df
+              if ts != "09:15":
+                  past_hour_datetime = rolling_date - timedelta(minutes=60)
+                  high_low_result = get_zerodha_data(past_hour_datetime, rolling_date, selected_ticker_key, "60minute")
+                  if high_low_result.empty:
+                      continue
+                  high = high_low_result.iloc[0,2]
+                  low = high_low_result.iloc[0,3]
               # Check if High/Low columns should be calculated (performance optimization)
               show_high_low = st.session_state.get("show_high_low_columns", True)
               
@@ -4303,15 +4335,28 @@ def generate_all_predictions(curr_datetime):
               if use_new_time_slot:
                   # New time slot feature: add all rows directly
                   data_frames.append(row_data)
+                  
+                  # Break if we have enough valid rows (only when optimization is on)
+                  if target_valid_rows_new_feature and len(data_frames) >= target_valid_rows_new_feature:
+                      break
+                      
               elif not show_normal:
                   # Separate selected row from previous rows when not showing normal
                   if idx == 0:
                       # First row is the selected row
                       selected_row_data = row_data.copy()
                       selected_row_data['date_stamp'] = f"Selected: {rolling_date}"
-                  elif idx <= 3:
-                      # Next 3 rows are previous rows
-                      previous_rows_data.append(row_data)
+                      selected_row_date = rolling_date.date()
+                  else:
+                      # Collect only previous-day rows for the structured table (3 rows max)
+                      if len(previous_rows_data) < 3:
+                          if rolling_date.date() != selected_row_date:
+                              # Skip the previous-day row if it matches the selected time slot (e.g., 12:15)
+                              if ts != selected_time_slot:
+                                  previous_rows_data.append(row_data)
+                                  # Once we have selected + 3 previous-day rows, we can stop iterating
+                                  if len(previous_rows_data) >= 3:
+                                      break
               else:
                   # Normal mode: add all rows
                   data_frames.append(row_data)
@@ -4326,6 +4371,23 @@ def generate_all_predictions(curr_datetime):
               # New time slot feature: show all rows and their average, or only average
               # All rows are already in data_frames from the loop
               hourly_df = pd.DataFrame(data_frames)
+              # In New mode, enforce rows per selected slot specification and cap to 7
+              if not hourly_df.empty and 'date_stamp' in hourly_df.columns:
+                  try:
+                      df_seq = hourly_df.copy()
+                      df_seq['day_type'] = df_seq['date_stamp'].astype(str).str.extract(r'\((c1|p1|p2)\)')[0]
+                      selected_time_slot = st.session_state.get("time_slot_radio_new", "09:15")
+                      if selected_time_slot == "09:15":
+                          filtered = df_seq[df_seq['day_type'].isin(['p1','p2'])]
+                      elif selected_time_slot == "15:15":
+                          filtered = df_seq[df_seq['day_type'].isin(['c1','p1'])]
+                      elif selected_time_slot == "12:15":
+                          filtered = df_seq[df_seq['day_type'] == 'p1']
+                      else:
+                          filtered = df_seq
+                      hourly_df = filtered.drop(columns=['day_type'], errors='ignore').head(7)
+                  except Exception:
+                      pass
               # Calculate average of all displayed rows only
               if not hourly_df.empty:
                   # Calculate average only from the displayed rows (excluding date_stamp)
@@ -4335,12 +4397,16 @@ def generate_all_predictions(curr_datetime):
                   
                   # Check global toggle for showing rows or only average
                   show_table_rows = st.session_state.get("show_table_rows", True)
+                  show_average_row = st.session_state.get("show_average_row", True)
                   if show_table_rows:
-                      # Show all rows + average
-                      hourly_df = pd.concat([hourly_df, averages.to_frame().T], ignore_index=True)
+                      # Show all rows, optionally append average
+                      if show_average_row:
+                          hourly_df = pd.concat([hourly_df, averages.to_frame().T], ignore_index=True)
                   else:
                       # Show only average row
                       hourly_df = averages.to_frame().T
+              else:
+                  st.warning("No valid data found for the selected time slots. This usually happens if the selected dates are market holidays or weekends.")
           elif not show_normal:
               # Build structured table: Selected row, 3 previous rows, Average of previous 3
               if selected_row_data:
@@ -4352,7 +4418,10 @@ def generate_all_predictions(curr_datetime):
                   averages = previous_df.mean(numeric_only=True)
                   averages_dict = averages.to_dict()
                   averages_dict['date_stamp'] = 'Average (Previous 3 Rows)'
-                  data_frames.append(averages_dict)
+                  # Append average only if enabled
+                  show_average_row = st.session_state.get("show_average_row", True)
+                  if show_average_row:
+                      data_frames.append(averages_dict)
               
               # Concatenate all DataFrames
               hourly_df = pd.DataFrame(data_frames)
@@ -4371,14 +4440,30 @@ def generate_all_predictions(curr_datetime):
               
               # For normal mode, calculate averages for all rows
               if not hourly_df.empty:
+                  # Enforce exactly 7 rows:
+                  # Keep same-day rows first, then add previous-day rows (excluding the previous-day row matching selected time)
+                  if 'date_stamp' in hourly_df.columns:
+                      try:
+                          hourly_df['date_stamp'] = pd.to_datetime(hourly_df['date_stamp'])
+                          same_day_mask = (hourly_df['date_stamp'].dt.date == selected_main_date)
+                          same_day_rows = hourly_df[same_day_mask]
+                          prev_day_rows = hourly_df[~same_day_mask]
+                          prev_day_rows = prev_day_rows[prev_day_rows['date_stamp'].dt.strftime('%H:%M') != selected_time_slot]
+                          target_count = 7
+                          need_prev = max(0, target_count - len(same_day_rows))
+                          hourly_df = pd.concat([same_day_rows, prev_day_rows.head(need_prev)], ignore_index=True)
+                      except Exception:
+                          pass
                   averages = hourly_df.mean(numeric_only=True)
                   averages['date_stamp'] = 'Average'
                   
                   # Check global toggle for showing rows or only average
                   show_table_rows = st.session_state.get("show_table_rows", True)
+                  show_average_row = st.session_state.get("show_average_row", True)
                   if show_table_rows:
-                      # Show all rows + average
-                      hourly_df = pd.concat([hourly_df, averages.to_frame().T], ignore_index=True)
+                      # Show all rows, optionally append average
+                      if show_average_row:
+                          hourly_df = pd.concat([hourly_df, averages.to_frame().T], ignore_index=True)
                   else:
                       # Show only average row
                       hourly_df = averages.to_frame().T
@@ -4445,6 +4530,10 @@ def generate_all_predictions(curr_datetime):
           for day_idx, (current, previous) in enumerate(last_weekdays_with_previous):
               result = inputs_final(ts,current,'day',"1d")
               high_low_result = get_zerodha_data(previous ,current, selected_ticker_key, "day")
+              
+              if high_low_result.empty:
+                  continue
+
               #print(high_low_result)
               high = high_low_result.iloc[0,2] #get high from df
               low = high_low_result.iloc[0,3] #get low from df
